@@ -14,5 +14,9 @@ namespace HomeServiceBooking.ViewModels
         public string Email { get; set; } = string.Empty;
 
         public string? Phone { get; set; }
+
+        public string? CurrentProfileImage { get; set; }
+
+        public IFormFile? ProfileImage { get; set; }
     }
 }

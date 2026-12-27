@@ -1,3 +1,4 @@
+
 @model RegisterInput
 
 @{
@@ -19,46 +20,70 @@
         <span class="eyebrow">GET STARTED</span>
 
         <h1>Create your account</h1>
-
-        <p>
-            Join HomeService and make home care easier.
-        </p>
+        <p>Join HomeService and make home care easier.</p>
 
         <form asp-action="Register"
               method="post"
               class="auth-form two-col-form">
+
+            <div asp-validation-summary="ModelOnly"
+                 class="validation-summary full"
+                 role="alert"></div>
+
             <label>
                 First name
-                <input asp-for="FirstName" required />
+                <input asp-for="FirstName"
+                       placeholder="First name"
+                       autocomplete="given-name" />
+                <span asp-validation-for="FirstName" class="field-error"></span>
             </label>
 
             <label>
                 Last name
-                <input asp-for="LastName" required />
+                <input asp-for="LastName"
+                       placeholder="Last name"
+                       autocomplete="family-name" />
+                <span asp-validation-for="LastName" class="field-error"></span>
             </label>
 
             <label class="full">
                 Email address
-                <input asp-for="Email" type="email" required />
+                <input asp-for="Email"
+                       type="email"
+                       placeholder="Enter your email"
+                       autocomplete="email" />
+                <span asp-validation-for="Email" class="field-error"></span>
             </label>
 
             <label class="full">
                 Phone number
-                <input asp-for="Phone" required />
+                <input asp-for="Phone"
+                       type="tel"
+                       placeholder="Enter your phone number"
+                       autocomplete="tel" />
+                <span asp-validation-for="Phone" class="field-error"></span>
             </label>
 
             <label class="full">
                 Password
-                <input asp-for="Password" type="password" required />
+                <input asp-for="Password"
+                       type="password"
+                       placeholder="Create a password"
+                       autocomplete="new-password" />
+                <span asp-validation-for="Password" class="field-error"></span>
+                <small>At least 8 characters, including 1 number and 1 symbol.</small>
             </label>
 
             <label class="full">
                 Confirm password
-                <input asp-for="ConfirmPassword" type="password" required />
+                <input asp-for="ConfirmPassword"
+                       type="password"
+                       placeholder="Confirm your password"
+                       autocomplete="new-password" />
+                <span asp-validation-for="ConfirmPassword" class="field-error"></span>
             </label>
 
-            <button class="btn btn-primary btn-block full"
-                    type="submit">
+            <button class="btn btn-primary btn-block full" type="submit">
                 Create account
             </button>
         </form>
@@ -69,3 +94,8 @@
         </p>
     </div>
 </section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
+```

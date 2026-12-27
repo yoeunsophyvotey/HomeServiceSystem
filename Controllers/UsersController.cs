@@ -8,6 +8,8 @@ using HomeServiceBooking.Models;
 using HomeServiceBooking.ViewModels;
 using System.Data;
 using System.Security.Claims;
+using System.IO;
+using System.Linq;
 
 namespace HomeServiceBooking.Controllers
 {
@@ -15,11 +17,17 @@ namespace HomeServiceBooking.Controllers
     public class UsersController : Controller
     {
         private readonly DbConnectionFactory _connectionFactory;
+        private readonly IWebHostEnvironment _environment;
 
-        public UsersController(DbConnectionFactory connectionFactory)
+        public UsersController(
+            DbConnectionFactory connectionFactory,
+            IWebHostEnvironment environment)
         {
             _connectionFactory = connectionFactory;
+            _environment = environment;
         }
+
+
 
         // GET: Users
         public async Task<IActionResult> Index()
@@ -31,7 +39,7 @@ namespace HomeServiceBooking.Controllers
 
             const string sql = @"
                 SELECT UserID, FullName, Email, PasswordHash,
-                       Phone, Role, IsActive, CreatedAt
+                   Phone, Role, IsActive, CreatedAt, ProfileImage
                 FROM [Users]
                 ORDER BY CreatedAt DESC";
 
@@ -58,25 +66,16 @@ namespace HomeServiceBooking.Controllers
         public async Task<IActionResult> Create(CreateUserViewModel model)
         {
             if (!ModelState.IsValid)
-            {
                 return View(model);
-            }
-
-            // Only allow Admin and Manager roles
-            if (model.Role != "Admin" && model.Role != "Manager")
-            {
-                ModelState.AddModelError("Role", "Invalid user role.");
-                return View(model);
-            }
 
             using var connection = _connectionFactory.CreateConnection();
             await connection.OpenAsync();
 
-            // Check duplicate email
+            // Check duplicate email first
             const string checkSql = @"
-                SELECT COUNT(1)
-                FROM [Users]
-                WHERE Email = @Email";
+        SELECT COUNT(1)
+        FROM [Users]
+        WHERE Email = @Email";
 
             using (var checkCommand = new SqlCommand(checkSql, connection))
             {
@@ -106,37 +105,41 @@ namespace HomeServiceBooking.Controllers
                 CreatedAt = DateTime.Now
             };
 
-            // Hash password
+            try
+            {
+                user.ProfileImage =
+                    await SaveProfileImageAsync(model.ProfileImage);
+            }
+            catch (InvalidOperationException ex)
+            {
+                ModelState.AddModelError("ProfileImage", ex.Message);
+                return View(model);
+            }
+
             var passwordHasher = new PasswordHasher<User>();
+
             user.PasswordHash = passwordHasher.HashPassword(
                 user,
                 model.Password);
 
             const string insertSql = @"
-                INSERT INTO [Users]
-                (
-                    FullName,
-                    Email,
-                    PasswordHash,
-                    Phone,
-                    Role,
-                    IsActive,
-                    CreatedAt
-                )
-                VALUES
-                (
-                    @FullName,
-                    @Email,
-                    @PasswordHash,
-                    @Phone,
-                    @Role,
-                    @IsActive,
-                    @CreatedAt
-                )";
+        INSERT INTO [Users]
+        (
+            FullName, Email, PasswordHash, Phone,
+            Role, IsActive, CreatedAt, ProfileImage
+        )
+        VALUES
+        (
+            @FullName, @Email, @PasswordHash, @Phone,
+            @Role, @IsActive, @CreatedAt, @ProfileImage
+        )";
 
             using (var command = new SqlCommand(insertSql, connection))
             {
                 AddUserParameters(command, user, includePassword: true);
+
+                command.Parameters.Add("@ProfileImage", SqlDbType.NVarChar, 500)
+                    .Value = (object?)user.ProfileImage ?? DBNull.Value;
 
                 await command.ExecuteNonQueryAsync();
             }
@@ -184,7 +187,8 @@ namespace HomeServiceBooking.Controllers
                 UserID = user.UserID,
                 FullName = user.FullName,
                 Email = user.Email,
-                Phone = user.Phone
+                Phone = user.Phone,
+                CurrentProfileImage = user.ProfileImage
             };
 
             return View(viewModel);
@@ -207,16 +211,40 @@ namespace HomeServiceBooking.Controllers
                 return View(model);
             }
 
+            var existingUser = await GetUserByIdAsync(id);
+
+            if (existingUser == null)
+            {
+                return NotFound();
+            }
+
+            string? newImagePath = null;
+
+            try
+            {
+                if (model.ProfileImage != null && model.ProfileImage.Length > 0)
+                {
+                    newImagePath = await SaveProfileImageAsync(model.ProfileImage);
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                ModelState.AddModelError("ProfileImage", ex.Message);
+                model.CurrentProfileImage = existingUser.ProfileImage;
+                return View(model);
+            }
+
             using var connection = _connectionFactory.CreateConnection();
             await connection.OpenAsync();
 
             const string updateSql = @"
-                UPDATE [Users]
-                SET
-                    FullName = @FullName,
-                    Email = @Email,
-                    Phone = @Phone
-                WHERE UserID = @UserID";
+            UPDATE [Users]
+            SET
+                FullName = @FullName,
+                Email = @Email,
+                Phone = @Phone,
+                ProfileImage = COALESCE(@ProfileImage, ProfileImage)
+            WHERE UserID = @UserID";
 
             using var command = new SqlCommand(updateSql, connection);
 
@@ -232,11 +260,19 @@ namespace HomeServiceBooking.Controllers
             command.Parameters.Add("@UserID", SqlDbType.Int)
                 .Value = id;
 
+            command.Parameters.Add("@ProfileImage", SqlDbType.NVarChar, 500)
+                 .Value = (object?)newImagePath ?? DBNull.Value;
+
             int rowsAffected = await command.ExecuteNonQueryAsync();
 
             if (rowsAffected == 0)
             {
                 return NotFound();
+            }
+            if (!string.IsNullOrEmpty(newImagePath) &&
+                !string.IsNullOrEmpty(existingUser.ProfileImage))
+            {
+                DeleteProfileImage(existingUser.ProfileImage);
             }
 
             TempData["Success"] =
@@ -321,8 +357,8 @@ namespace HomeServiceBooking.Controllers
             await connection.OpenAsync();
 
             const string sql = @"
-                SELECT UserID, FullName, Email, PasswordHash,
-                       Phone, Role, IsActive, CreatedAt
+               SELECT UserID, FullName, Email, PasswordHash,
+                       Phone, Role, IsActive, CreatedAt, ProfileImage
                 FROM [Users]
                 WHERE UserID = @UserID";
 
@@ -371,7 +407,13 @@ namespace HomeServiceBooking.Controllers
                     reader.GetOrdinal("IsActive")),
 
                 CreatedAt = reader.GetDateTime(
-                    reader.GetOrdinal("CreatedAt"))
+                    reader.GetOrdinal("CreatedAt")),
+
+                ProfileImage = reader.IsDBNull(
+                    reader.GetOrdinal("ProfileImage"))
+                        ? null
+                        : reader.GetString(
+                            reader.GetOrdinal("ProfileImage"))
             };
         }
 
@@ -406,5 +448,65 @@ namespace HomeServiceBooking.Controllers
             command.Parameters.Add("@CreatedAt", SqlDbType.DateTime)
                 .Value = user.CreatedAt;
         }
+
+        
+
+       
+
+        private async Task<string?> SaveProfileImageAsync(IFormFile? image)
+        {
+            if (image == null || image.Length == 0)
+                return null;
+
+            if (image.Length > 5 * 1024 * 1024)
+                throw new InvalidOperationException(
+                    "Image size must not exceed 5MB.");
+
+            var extension = Path.GetExtension(image.FileName).ToLowerInvariant();
+
+            var allowedExtensions = new[] { ".jpg", ".jpeg", ".png", ".webp" };
+
+            if (!allowedExtensions.Contains(extension))
+                throw new InvalidOperationException(
+                    "Only JPG, JPEG, PNG, and WEBP images are allowed.");
+
+            var folder = Path.Combine(
+                _environment.WebRootPath,
+                "uploads",
+                "profiles");
+
+            Directory.CreateDirectory(folder);
+
+            var fileName = $"{Guid.NewGuid()}{extension}";
+            var filePath = Path.Combine(folder, fileName);
+
+            using (var stream = new FileStream(filePath, FileMode.Create))
+            {
+                await image.CopyToAsync(stream);
+            }
+
+            return $"/uploads/profiles/{fileName}";
+        }
+
+        private void DeleteProfileImage(string? imagePath)
+        {
+            if (string.IsNullOrWhiteSpace(imagePath) ||
+                !imagePath.StartsWith("/uploads/profiles/"))
+                return;
+
+            var fileName = Path.GetFileName(imagePath);
+
+            var filePath = Path.Combine(
+                _environment.WebRootPath,
+                "uploads",
+                "profiles",
+                fileName);
+
+            if (System.IO.File.Exists(filePath))
+            {
+                System.IO.File.Delete(filePath);
+            }
+        }
     }
+
 }

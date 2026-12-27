@@ -28,5 +28,6 @@ namespace HomeServiceBooking.ViewModels
         public string Role { get; set; } = "Manager";
 
         public bool IsActive { get; set; } = true;
+        public IFormFile? ProfileImage { get; set; }
     }
 }

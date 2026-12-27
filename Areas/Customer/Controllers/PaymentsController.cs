@@ -214,26 +214,27 @@ public class PaymentsController(DbConnectionFactory factory) : Controller
         {
             // 1. Verify customer ownership and unpaid service
             const string checkSql = @"
-            SELECT
-                bs.BookingID,
-                bs.PriceAtBooking,
-                ba.AssignmentID
-            FROM dbo.BookingService bs WITH (UPDLOCK, HOLDLOCK)
-            INNER JOIN dbo.Booking b
-                ON b.BookingID = bs.BookingID
-            INNER JOIN dbo.Customer c
-                ON c.CustomerID = b.CustomerID
-            INNER JOIN dbo.BookingAssignment ba WITH (UPDLOCK, HOLDLOCK)
-                ON ba.BookingServiceID = bs.BookingServiceID
-            WHERE bs.BookingServiceID = @BookingServiceID
-              AND c.UserID = @UserID
-              AND ba.Status = 'Completed (Unpaid)'
-              AND NOT EXISTS (
-                  SELECT 1
-                  FROM dbo.Payment p WITH (UPDLOCK, HOLDLOCK)
-                  WHERE p.BookingServiceID = bs.BookingServiceID
-                    AND p.PaymentStatus = 'Paid'
-              );";
+    SELECT TOP (1)
+        bs.BookingID,
+        bs.PriceAtBooking,
+        ba.AssignmentID
+    FROM dbo.BookingService bs WITH (UPDLOCK, HOLDLOCK)
+    INNER JOIN dbo.Booking b
+        ON b.BookingID = bs.BookingID
+    INNER JOIN dbo.Customer c
+        ON c.CustomerID = b.CustomerID
+    INNER JOIN dbo.BookingAssignment ba WITH (UPDLOCK, HOLDLOCK)
+        ON ba.BookingServiceID = bs.BookingServiceID
+    WHERE bs.BookingServiceID = @BookingServiceID
+      AND c.UserID = @UserID
+      AND ba.Status = 'Completed (Unpaid)'
+      AND NOT EXISTS (
+          SELECT 1
+          FROM dbo.Payment p WITH (UPDLOCK, HOLDLOCK)
+          WHERE p.BookingServiceID = bs.BookingServiceID
+            AND p.PaymentStatus = 'Paid'
+      )
+    ORDER BY ba.AssignedAt DESC, ba.AssignmentID DESC;";
 
             int bookingId;
             int assignmentId;
@@ -274,21 +275,16 @@ public class PaymentsController(DbConnectionFactory factory) : Controller
 
             // 2. Update the service assignment
             const string updateSql = @"
-                UPDATE dbo.BookingAssignment
-                SET Status = 'Completed'
-                WHERE AssignmentID = @AssignmentID
-                  AND BookingServiceID = @BookingServiceID
-                  AND Status = 'Completed (Unpaid)';";
+            UPDATE dbo.BookingAssignment
+            SET Status = 'Completed'
+            WHERE BookingServiceID = @BookingServiceID
+              AND Status = 'Completed (Unpaid)';";
 
             int updatedRows;
 
             await using (var updateCommand =
                 new SqlCommand(updateSql, connection, transaction))
             {
-                updateCommand.Parameters.Add(
-                     "@AssignmentID", SqlDbType.Int
-                 ).Value = assignmentId;
-
                 updateCommand.Parameters.Add(
                     "@BookingServiceID", SqlDbType.Int
                 ).Value = bookingServiceId;

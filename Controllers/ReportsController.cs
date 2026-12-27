@@ -22,24 +22,28 @@ namespace HomeServiceBooking.Controllers
             DateTime? startDate,
             DateTime? endDate)
         {
-            var start = startDate?.Date ?? DateTime.Today.AddDays(-6);
-            var end = endDate?.Date ?? DateTime.Today;
+            // All Time by default.
+            // Only filter when user selects a date.
+            DateTime? start = startDate?.Date;
+            DateTime? endExclusive = endDate?.Date.AddDays(1);
 
-            if (end < start)
+            if (start.HasValue && endDate.HasValue &&
+                endDate.Value.Date < start.Value)
             {
-                end = start;
-            }
+                ModelState.AddModelError(
+                    "",
+                    "End date cannot be earlier than start date.");
 
-            var endExclusive = end.AddDays(1);
+                endExclusive = start.Value.AddDays(1);
+            }
 
             var bookingServices = new List<BookingService>();
 
             using var connection = _connectionFactory.CreateConnection();
             await connection.OpenAsync();
 
-            // Get BookingServices with Booking and Service
+            // 1. Get booking services
             const string bookingSql = @"
-                
                 SELECT
                     bs.BookingServiceID,
                     bs.BookingID,
@@ -69,8 +73,7 @@ namespace HomeServiceBooking.Controllers
 
                 OUTER APPLY
                 (
-                    SELECT TOP 1
-                        ba.Status
+                    SELECT TOP 1 ba.Status
                     FROM BookingAssignment ba
                     WHERE ba.BookingServiceID = bs.BookingServiceID
                     ORDER BY
@@ -78,19 +81,20 @@ namespace HomeServiceBooking.Controllers
                         ba.AssignmentID DESC
                 ) latest
 
-                WHERE b.ScheduledDate >= @StartDate
-                    AND b.ScheduledDate < @EndDate
+                WHERE (@StartDate IS NULL
+                       OR b.ScheduledDate >= @StartDate)
+                  AND (@EndDate IS NULL
+                       OR b.ScheduledDate < @EndDate)
 
                 ORDER BY b.ScheduledDate DESC";
-
 
             using (var command = new SqlCommand(bookingSql, connection))
             {
                 command.Parameters.Add("@StartDate", SqlDbType.DateTime)
-                    .Value = start;
+                    .Value = (object?)start ?? DBNull.Value;
 
                 command.Parameters.Add("@EndDate", SqlDbType.DateTime)
-                    .Value = endExclusive;
+                    .Value = (object?)endExclusive ?? DBNull.Value;
 
                 using var reader = await command.ExecuteReaderAsync();
 
@@ -98,119 +102,202 @@ namespace HomeServiceBooking.Controllers
                 {
                     var booking = new Booking
                     {
-                        BookingID = reader.GetInt32(reader.GetOrdinal("BookingID")),
-                        CustomerID = reader.GetInt32(reader.GetOrdinal("CustomerID")),
-                        BookingDate = reader.GetDateTime(reader.GetOrdinal("BookingDate")),
-                        ScheduledDate = reader.GetDateTime(reader.GetOrdinal("ScheduledDate")),
-                        ScheduledTime = reader.GetTimeSpan(reader.GetOrdinal("ScheduledTime")),
-                        Address = reader.GetString(reader.GetOrdinal("Address")),
-                        Notes = reader.IsDBNull(reader.GetOrdinal("Notes"))
+                        BookingID = reader.GetInt32(
+                            reader.GetOrdinal("BookingID")),
+
+                        CustomerID = reader.GetInt32(
+                            reader.GetOrdinal("CustomerID")),
+
+                        BookingDate = reader.GetDateTime(
+                            reader.GetOrdinal("BookingDate")),
+
+                        ScheduledDate = reader.GetDateTime(
+                            reader.GetOrdinal("ScheduledDate")),
+
+                        ScheduledTime = reader.GetTimeSpan(
+                            reader.GetOrdinal("ScheduledTime")),
+
+                        Address = reader.GetString(
+                            reader.GetOrdinal("Address")),
+
+                        Notes = reader.IsDBNull(
+                            reader.GetOrdinal("Notes"))
                             ? null
-                            : reader.GetString(reader.GetOrdinal("Notes")),
-                        Status = reader.GetString(reader.GetOrdinal("Status"))
+                            : reader.GetString(
+                                reader.GetOrdinal("Notes")),
+
+                        Status = reader.GetString(
+                            reader.GetOrdinal("Status"))
                     };
 
                     var service = new Service
                     {
-                        ServiceID = reader.GetInt32(reader.GetOrdinal("ServiceID")),
-                        ServiceName = reader.GetString(reader.GetOrdinal("ServiceName")),
-                        Description = reader.IsDBNull(reader.GetOrdinal("ServiceDescription"))
+                        ServiceID = reader.GetInt32(
+                            reader.GetOrdinal("ServiceID")),
+
+                        ServiceName = reader.GetString(
+                            reader.GetOrdinal("ServiceName")),
+
+                        Description = reader.IsDBNull(
+                            reader.GetOrdinal("ServiceDescription"))
                             ? null
-                            : reader.GetString(reader.GetOrdinal("ServiceDescription")),
-                        Price = reader.GetDecimal(reader.GetOrdinal("ServicePrice")),
+                            : reader.GetString(
+                                reader.GetOrdinal("ServiceDescription")),
+
+                        Price = reader.GetDecimal(
+                            reader.GetOrdinal("ServicePrice")),
+
                         EstimatedDurationMinutes =
-                            reader.IsDBNull(reader.GetOrdinal("EstimatedDurationMinutes"))
+                            reader.IsDBNull(
+                                reader.GetOrdinal("EstimatedDurationMinutes"))
                                 ? null
-                                : reader.GetInt32(reader.GetOrdinal("EstimatedDurationMinutes")),
-                        IsActive = reader.GetBoolean(reader.GetOrdinal("IsActive"))
+                                : reader.GetInt32(
+                                    reader.GetOrdinal("EstimatedDurationMinutes")),
+
+                        IsActive = reader.GetBoolean(
+                            reader.GetOrdinal("IsActive"))
                     };
 
                     var bookingService = new BookingService
                     {
-                        BookingServiceID = reader.GetInt32(reader.GetOrdinal("BookingServiceID")),
-                        BookingID = reader.GetInt32(reader.GetOrdinal("BookingID")),
-                        ServiceID = reader.GetInt32(reader.GetOrdinal("ServiceID")),
-                        PriceAtBooking = reader.GetDecimal(reader.GetOrdinal("PriceAtBooking")),
+                        BookingServiceID = reader.GetInt32(
+                            reader.GetOrdinal("BookingServiceID")),
+
+                        BookingID = reader.GetInt32(
+                            reader.GetOrdinal("BookingID")),
+
+                        ServiceID = reader.GetInt32(
+                            reader.GetOrdinal("ServiceID")),
+
+                        PriceAtBooking = reader.GetDecimal(
+                            reader.GetOrdinal("PriceAtBooking")),
+
                         Booking = booking,
                         Service = service
                     };
 
-                    bookingService.Booking.BookingServices.Add(bookingService);
-
+                    booking.BookingServices.Add(bookingService);
                     bookingServices.Add(bookingService);
                 }
             }
 
-            // Get payments within selected date range
+            // 2. Count all bookings directly from Booking table
+            // This avoids missing bookings that have no BookingService row.
+            int totalBookings = 0;
+
+            const string totalBookingSql = @"
+                SELECT COUNT(*)
+                FROM Booking b
+                WHERE (@StartDate IS NULL
+                       OR b.ScheduledDate >= @StartDate)
+                  AND (@EndDate IS NULL
+                       OR b.ScheduledDate < @EndDate)";
+
+            using (var command = new SqlCommand(
+                totalBookingSql, connection))
+            {
+                command.Parameters.Add("@StartDate", SqlDbType.DateTime)
+                    .Value = (object?)start ?? DBNull.Value;
+
+                command.Parameters.Add("@EndDate", SqlDbType.DateTime)
+                    .Value = (object?)endExclusive ?? DBNull.Value;
+
+                totalBookings = Convert.ToInt32(
+                    await command.ExecuteScalarAsync());
+            }
+
+            // 3. Calculate completed bookings
+            int completedBookings = bookingServices
+                .Where(bs =>
+                    string.Equals(
+                        bs.Booking?.Status,
+                        "Completed",
+                        StringComparison.OrdinalIgnoreCase)
+                    ||
+                    string.Equals(
+                        bs.Booking?.Status,
+                        "Completed (Unpaid)",
+                        StringComparison.OrdinalIgnoreCase))
+                .Select(bs => bs.BookingID)
+                .Distinct()
+                .Count();
+
+            // 4. Calculate revenue from paid payments
             decimal totalRevenue = 0;
 
             const string paymentSql = @"
                 SELECT ISNULL(SUM(Amount), 0)
                 FROM Payment
-                WHERE PaymentDate >= @StartDate
-                    AND PaymentDate < @EndDate
-                    AND PaymentStatus = 'Paid'";
+                WHERE PaymentStatus = 'Paid'
+                  AND (@StartDate IS NULL
+                       OR PaymentDate >= @StartDate)
+                  AND (@EndDate IS NULL
+                       OR PaymentDate < @EndDate)";
 
-            using (var command = new SqlCommand(paymentSql, connection))
+            using (var command = new SqlCommand(
+                paymentSql, connection))
             {
                 command.Parameters.Add("@StartDate", SqlDbType.DateTime)
-                    .Value = start;
+                    .Value = (object?)start ?? DBNull.Value;
 
                 command.Parameters.Add("@EndDate", SqlDbType.DateTime)
-                    .Value = endExclusive;
+                    .Value = (object?)endExclusive ?? DBNull.Value;
 
                 totalRevenue = Convert.ToDecimal(
                     await command.ExecuteScalarAsync());
             }
 
-            // Count available providers
+            // 5. Count available providers
             int availableProviders = 0;
 
             const string providerSql = @"
-                SELECT COUNT(1)
+                SELECT COUNT(*)
                 FROM Provider
                 WHERE Status = 'Available'";
 
-            using (var command = new SqlCommand(providerSql, connection))
+            using (var command = new SqlCommand(
+                providerSql, connection))
             {
                 availableProviders = Convert.ToInt32(
                     await command.ExecuteScalarAsync());
             }
 
-            // Calculate report values
-            ViewBag.StartDate = start.ToString("yyyy-MM-dd");
-            ViewBag.EndDate = end.ToString("yyyy-MM-dd");
+            // 6. Send values to the view
+            ViewBag.StartDate = start?.ToString("yyyy-MM-dd") ?? "";
+            ViewBag.EndDate = endDate?.ToString("yyyy-MM-dd") ?? "";
 
-            ViewBag.TotalBookings = bookingServices
+            ViewBag.TotalBookings = totalBookings;
+            ViewBag.CompletedBookings = completedBookings;
+            ViewBag.TotalRevenue = totalRevenue;
+            ViewBag.AvailableProviders = availableProviders;
+            ViewBag.BookingServices = bookingServices;
+
+            ViewBag.InProgressBookings = bookingServices
+                .Where(bs => string.Equals(
+                    bs.Booking?.Status,
+                    "In Progress",
+                    StringComparison.OrdinalIgnoreCase))
                 .Select(bs => bs.BookingID)
                 .Distinct()
                 .Count();
 
-            ViewBag.CompletedBookings = bookingServices
-            .Where(bs => bs.Booking != null &&
-            new[] { "Completed", "Completed (Unpaid)" }
-            .Contains(bs.Booking.Status, StringComparer.OrdinalIgnoreCase))
-            .Select(bs => bs.BookingID)
-            .Distinct()
-            .Count();
+            ViewBag.PendingPaymentBookings = bookingServices
+                .Where(bs => string.Equals(
+                    bs.Booking?.Status,
+                    "Completed (Unpaid)",
+                    StringComparison.OrdinalIgnoreCase))
+                .Select(bs => bs.BookingID)
+                .Distinct()
+                .Count();
 
-ViewBag.TotalRevenue = totalRevenue;
-
-            ViewBag.AvailableProviders = availableProviders;
-
-            ViewBag.BookingServices = bookingServices;
-
-            System.Diagnostics.Debug.WriteLine("===== REPORT DEBUG =====");
-
-            foreach (var bs in bookingServices)
-            {
-                System.Diagnostics.Debug.WriteLine(
-                    $"BookingID: {bs.BookingID}, " +
-                    $"ServiceID: {bs.ServiceID}, " +
-                    $"Status: {bs.Booking?.Status}");
-            }
-
-            System.Diagnostics.Debug.WriteLine("========================");
+            ViewBag.CancelledBookings = bookingServices
+                .Where(bs => string.Equals(
+                    bs.Booking?.Status,
+                    "Cancelled",
+                    StringComparison.OrdinalIgnoreCase))
+                .Select(bs => bs.BookingID)
+                .Distinct()
+                .Count();
 
             return View(bookingServices);
         }

@@ -106,9 +106,13 @@
                                "Completed (Unpaid)",
                                StringComparison.OrdinalIgnoreCase))
                                 {
-                                    <span class="booking-action-note">
-                                        Payment required
-                                    </span>
+                                    <a asp-area="Customer"
+                                       asp-controller="Payments"
+                                       asp-action="Checkout"
+                                       asp-route-bookingServiceId="@booking.Id"
+                                       class="booking-view-btn">
+                                        Pay Now
+                                    </a>
                                 }
                                 else if (booking.Status.Equals(
                                 "Completed",

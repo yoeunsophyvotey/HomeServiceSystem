@@ -64,7 +64,10 @@
                 Add a new Admin or Manager account.
             </p>
 
-            <form asp-controller="Users" asp-action="Create" method="post">
+            <form asp-controller="Users"
+                  asp-action="Create"
+                  method="post"
+                  enctype="multipart/form-data">
                 @Html.AntiForgeryToken()
 
                 <div asp-validation-summary="ModelOnly"
@@ -92,6 +95,30 @@
                            placeholder="Enter phone number" />
                     <span asp-validation-for="Phone"
                           class="text-danger"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="ProfileImage" class="form-label">
+                        Profile Image
+                    </label>
+
+                    <input asp-for="ProfileImage"
+                           type="file"
+                           class="form-control"
+                           accept="image/png,image/jpeg,image/webp"
+                           id="profileImageInput" />
+
+                    <span asp-validation-for="ProfileImage"
+                          class="text-danger"></span>
+
+                    <div class="mt-3">
+                        <img id="imagePreview"
+                             src="#"
+                             alt="Profile Preview"
+                             style="display:none; width:100px; height:100px;
+                    object-fit:cover; border-radius:50%;
+                    border:3px solid #e3bd60;" />
+                    </div>
                 </div>
 
                 <div class="row">
@@ -150,5 +177,21 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery-validate/1.19.5/jquery.validate.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery-validation-unobtrusive/4.0.0/jquery.validate.unobtrusive.min.js"></script>
+
+    <script>
+        document.getElementById("profileImageInput")
+            .addEventListener("change", function (event) {
+
+                const file = event.target.files[0];
+                const preview = document.getElementById("imagePreview");
+
+                if (file) {
+                    preview.src = URL.createObjectURL(file);
+                    preview.style.display = "block";
+                } else {
+                    preview.style.display = "none";
+                }
+            });
+    </script>
 </body>
 </html>

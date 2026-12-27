@@ -229,25 +229,32 @@ public class BookingsController(DbConnectionFactory factory) : Controller
         if (results.Count == 0)
             return results;
 
-        // Query 2: Load every service, its assignment and its review
+
+        // Query 2: Load services, all assigned providers, reviews and payments.
         var serviceSql = @"
-            SELECT
-                bs.BookingID,
-                bs.BookingServiceID,
-                s.ServiceID,
-                s.ServiceName,
-                s.ImagePath,
-                bs.PriceAtBooking,
-                COALESCE(assignmentInfo.AssignmentStatus, 'Unassigned') AS ServiceStatus,
-                assignmentInfo.ProviderName,
-                r.ReviewID,
-                r.Rating,
-                r.Comment,
-                r.ReviewDate,
-                paymentInfo.PaymentID,
-                paymentInfo.Amount,
-                paymentInfo.PaymentMethod,
-                paymentInfo.PaymentDate
+    SELECT
+        bs.BookingID,
+        bs.BookingServiceID,
+        s.ServiceID,
+        s.ServiceName,
+        s.ImagePath,
+        bs.PriceAtBooking,
+
+        CASE
+            WHEN paymentInfo.PaymentID IS NOT NULL THEN 'Completed'
+            ELSE COALESCE(assignmentInfo.AssignmentStatus, 'Unassigned')
+        END AS ServiceStatus,
+
+        assignmentInfo.ProviderName,
+        r.ReviewID,
+        r.Rating,
+        r.Comment,
+        r.ReviewDate,
+        paymentInfo.PaymentID,
+        paymentInfo.Amount,
+        paymentInfo.PaymentMethod,
+        paymentInfo.PaymentDate
+
             FROM dbo.Booking b
             INNER JOIN dbo.Customer c
                 ON c.CustomerID = b.CustomerID
@@ -255,19 +262,30 @@ public class BookingsController(DbConnectionFactory factory) : Controller
                 ON bs.BookingID = b.BookingID
             INNER JOIN dbo.Service s
                 ON s.ServiceID = bs.ServiceID
+
             OUTER APPLY
             (
-                SELECT TOP (1)
-                    ba.Status AS AssignmentStatus,
-                    u.FullName AS ProviderName
+                SELECT
+                    MAX(ba.Status) AS AssignmentStatus
+                FROM dbo.BookingAssignment ba
+                WHERE ba.BookingServiceID = bs.BookingServiceID
+            ) statusInfo
+
+            OUTER APPLY
+            (
+                SELECT
+                    STRING_AGG(
+                        CAST(u.FullName AS NVARCHAR(MAX)), ', '
+                    ) AS ProviderName,
+                    statusInfo.AssignmentStatus
                 FROM dbo.BookingAssignment ba
                 LEFT JOIN dbo.Provider p
                     ON p.ProviderID = ba.ProviderID
                 LEFT JOIN dbo.Users u
                     ON u.UserID = p.UserID
                 WHERE ba.BookingServiceID = bs.BookingServiceID
-                ORDER BY ba.AssignedAt DESC
             ) assignmentInfo
+
             LEFT JOIN dbo.Review r
                 ON r.BookingServiceID = bs.BookingServiceID
 
@@ -283,6 +301,7 @@ public class BookingsController(DbConnectionFactory factory) : Controller
                   AND p.PaymentStatus = 'Paid'
                 ORDER BY p.PaymentDate DESC, p.PaymentID DESC
             ) paymentInfo
+
             WHERE c.UserID = @UserID";
 
         if (bookingId.HasValue)
@@ -317,7 +336,15 @@ public class BookingsController(DbConnectionFactory factory) : Controller
                     ImagePath = reader.IsDBNull(4) ? null : reader.GetString(4),
                     Price = reader.GetDecimal(5),
                     Status = reader.GetString(6),
+
                     Technician = reader.IsDBNull(7) ? null : reader.GetString(7),
+
+                    Technicians = reader.IsDBNull(7)
+                        ? new List<string>()
+                        : reader.GetString(7)
+                            .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                            .Select(x => x.Trim())
+                            .ToList(),
 
                     HasReview = !reader.IsDBNull(8),
                     ReviewRating = reader.IsDBNull(9) ? null : reader.GetInt32(9),
@@ -333,6 +360,7 @@ public class BookingsController(DbConnectionFactory factory) : Controller
                 booking.Services.Add(service);
             }
         }
+
 
         // Prepare summary fields for the existing booking list
 

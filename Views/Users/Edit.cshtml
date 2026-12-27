@@ -310,7 +310,8 @@
                 <form asp-controller="Users"
                       asp-action="Edit"
                       asp-route-id="@Model.UserID"
-                      method="post">
+                      method="post"
+                      enctype="multipart/form-data">
 
                     @Html.AntiForgeryToken()
 
@@ -343,6 +344,40 @@
                                   class="validation"></span>
                         </div>
 
+                        <div class="form-group">
+                            <label asp-for="ProfileImage">Profile Image</label>
+
+                            <div style="margin-bottom:12px;">
+                                @if (!string.IsNullOrEmpty(Model.CurrentProfileImage))
+                                {
+                                    <img id="imagePreview"
+                                         src="@Model.CurrentProfileImage"
+                                         alt="Current Profile"
+                                         style="width:100px;height:100px;
+                        object-fit:cover;border-radius:50%;
+                        border:3px solid #e3bd60;" />
+                                }
+                                else
+                                {
+                                    <img id="imagePreview"
+                                         src="/images/default-avatar.png"
+                                         alt="Default Profile"
+                                         style="width:100px;height:100px;
+                        object-fit:cover;border-radius:50%;
+                        border:3px solid #e3bd60;" />
+                                }
+                            </div>
+
+                            <input asp-for="ProfileImage"
+                                   type="file"
+                                   accept="image/png,image/jpeg,image/webp"
+                                   id="profileImageInput" />
+
+                            <small style="color:#9299a8;">
+                                Choose a new image to replace the current one.
+                            </small>
+                        </div>
+
                     </div>
 
                     <div class="form-actions">
@@ -365,6 +400,20 @@
         </div>
 
     </main>
+
+
+    <script>
+        document.getElementById("profileImageInput")
+            .addEventListener("change", function (event) {
+
+                const file = event.target.files[0];
+
+                if (file) {
+                    document.getElementById("imagePreview").src =
+                        URL.createObjectURL(file);
+                }
+            });
+    </script>
 
 </body>
 </html>

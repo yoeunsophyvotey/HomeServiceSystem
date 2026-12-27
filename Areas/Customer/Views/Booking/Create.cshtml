@@ -88,7 +88,7 @@
 
             <div class="summary-line">
                 <span>Service</span>
-                <strong>$60.00</strong>
+                <strong>$@Model.ServicePrice.ToString("F2")</strong>
             </div>
 
             <div class="summary-line">
@@ -100,9 +100,15 @@
 
             <div class="summary-line total">
                 <span>Total</span>
-                <strong>$60.00</strong>
+                <strong>$@Model.ServicePrice.ToString("F2")</strong>
             </div>
         </aside>
+        <div style="background:#fff3cd; padding:15px; margin-top:15px;">
+            <h4>Debug Information</h4>
+            <p>Database: @ViewBag.DatabaseName</p>
+            <p>Server: @ViewBag.ServerName</p>
+            <p>Service Price: @ViewBag.DebugPrice</p>
+        </div>
 
     </div>
 </section>

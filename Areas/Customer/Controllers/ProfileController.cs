@@ -24,15 +24,33 @@ public class ProfileController(DbConnectionFactory factory) : Controller
         await connection.OpenAsync();
 
         const string sql = @"
-            SELECT u.UserID, u.FullName, u.Email, ISNULL(u.Phone, ''),
-                   ISNULL(c.Address, ''), u.CreatedAt,
-                   COUNT(DISTINCT b.BookingID) AS TotalBookings,
-                   COUNT(DISTINCT CASE WHEN b.Status = 'Completed' THEN b.BookingID END) AS CompletedBookings
+            SELECT
+                u.UserID,
+                u.FullName,
+                u.Email,
+                ISNULL(u.Phone, ''),
+                ISNULL(c.Address, ''),
+                u.CreatedAt,
+
+                COUNT(DISTINCT b.BookingID) AS TotalBookings,
+
+                COUNT(DISTINCT CASE
+                    WHEN ba.Status IN ('Completed', 'Completed (Unpaid)')
+                    THEN b.BookingID
+                END) AS CompletedBookings
+
             FROM [Users] u
             LEFT JOIN Customer c ON c.UserID = u.UserID
             LEFT JOIN Booking b ON b.CustomerID = c.CustomerID
+            LEFT JOIN BookingService bs ON bs.BookingID = b.BookingID
+            LEFT JOIN BookingAssignment ba
+                ON ba.BookingServiceID = bs.BookingServiceID
+
             WHERE u.UserID = @UserID
-            GROUP BY u.UserID, u.FullName, u.Email, u.Phone, c.Address, u.CreatedAt;";
+
+            GROUP BY
+                u.UserID, u.FullName, u.Email,
+                u.Phone, c.Address, u.CreatedAt;";
 
         await using var command = new SqlCommand(sql, connection);
         command.Parameters.Add("@UserID", SqlDbType.Int).Value = CurrentUserId;

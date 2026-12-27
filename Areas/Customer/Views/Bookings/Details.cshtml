@@ -329,31 +329,39 @@
                     }
                 </div>
 
+
                 <!-- Assigned Technicians -->
                 <div class="booking-panel">
-                    <h3>Assigned Technicians (@Model.Services.Count(s => !string.IsNullOrWhiteSpace(s.Technician)))</h3>
+                    <h3>
+                        Assigned Technicians
+                        (@Model.Services.Sum(s => s.Technicians.Count))
+                    </h3>
 
                     <div class="technician-list">
-                        @foreach (var service in Model.Services.Where(s => !string.IsNullOrWhiteSpace(s.Technician)))
+                        @foreach (var service in Model.Services)
                         {
-                            <div class="technician-item">
-                                <div class="technician-avatar">
-                                    <i class="fa-solid fa-user"></i>
-                                </div>
+                            @foreach (var technician in service.Technicians)
+                            {
+                                <div class="technician-item">
+                                    <div class="technician-avatar">
+                                        <i class="fa-solid fa-user"></i>
+                                    </div>
 
-                                <div>
-                                    <strong>@service.Technician</strong>
-                                    <small>@service.ServiceName</small>
+                                    <div>
+                                        <strong>@technician</strong>
+                                        <small>@service.ServiceName</small>
+                                    </div>
                                 </div>
-                            </div>
+                            }
                         }
 
-                        @if (!Model.Services.Any(s => !string.IsNullOrWhiteSpace(s.Technician)))
+                        @if (!Model.Services.Any(s => s.Technicians.Count > 0))
                         {
                             <p>No technicians assigned yet.</p>
                         }
                     </div>
                 </div>
+
 
 
                 <!-- Payment Information -->

@@ -1,3 +1,4 @@
+
 @model LoginInput
 
 @{
@@ -19,25 +20,27 @@
         <span class="eyebrow">WELCOME BACK</span>
 
         <h1>Log in to your account</h1>
-
         <p>Welcome back! Please enter your details.</p>
 
-        <form asp-action="Login"
-              method="post"
-              class="auth-form">
-            <label asp-for="Email">Email address</label>
+        <form asp-action="Login" method="post" class="auth-form">
 
+            <div asp-validation-summary="ModelOnly"
+                 class="validation-summary"
+                 role="alert"></div>
+
+            <label asp-for="Email">Email address</label>
             <input asp-for="Email"
                    type="email"
                    placeholder="Enter your email"
-                   required />
+                   autocomplete="email" />
+            <span asp-validation-for="Email" class="field-error"></span>
 
             <label asp-for="Password">Password</label>
-
             <input asp-for="Password"
                    type="password"
                    placeholder="Enter your password"
-                   required />
+                   autocomplete="current-password" />
+            <span asp-validation-for="Password" class="field-error"></span>
 
             <div class="form-inline">
                 <label class="check-label">
@@ -45,13 +48,10 @@
                     Remember me
                 </label>
 
-                <a asp-action="ForgotPassword">
-                    Forgot password?
-                </a>
+                <a asp-action="ForgotPassword">Forgot password?</a>
             </div>
 
-            <button class="btn btn-primary btn-block"
-                    type="submit">
+            <button class="btn btn-primary btn-block" type="submit">
                 Log in
             </button>
         </form>
@@ -62,3 +62,8 @@
         </p>
     </div>
 </section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
+```

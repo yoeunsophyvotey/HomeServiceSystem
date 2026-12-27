@@ -29,15 +29,13 @@
                 {
                     <a class="category-card" asp-controller="Services" asp-action="Index"
                        asp-route-category="@category.Name">
-                        @if (!string.IsNullOrWhiteSpace(category.ImagePath))
-                        {
-                            <img src="@category.ImagePath" alt="@category.Name" />
-                        }
-                        else
-                        {
-                            <img src="~/images/Category_Hero.png" alt="@category.Name" />
-                        }
-                        <span>@category.Name</span>
+
+                        <img src="@category.ImagePath" alt="@category.Name" />
+
+                        <div class="category-card-content">
+                            <span class="category-card-title">@category.Name</span>
+                            <span class="category-card-link">Explore Services →</span>
+                        </div>
                     </a>
                 }
             </div>

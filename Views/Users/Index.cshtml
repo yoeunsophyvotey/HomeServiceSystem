@@ -442,6 +442,18 @@
                 background: #249653;
                 color: white;
             }
+
+    .user-avatar img {
+        width: 37px;
+        height: 37px;
+        border-radius: 50%;
+        object-fit: cover;
+    }
+
+    .user-avatar {
+        overflow: hidden;
+        flex-shrink: 0;
+    }
     </style>
    
 
@@ -577,11 +589,20 @@
                                     <td>
                                         <div class="user-info">
 
-                                            <div class="user-avatar">
+                                        <div class="user-avatar">
+                                            @if (!string.IsNullOrWhiteSpace(user.ProfileImage))
+                                            {
+                                                <img src="@user.ProfileImage"
+                                                     alt="@user.FullName"
+                                                     onerror="this.style.display='none';" />
+                                            }
+                                            else
+                                            {
                                                 @(string.IsNullOrWhiteSpace(user.FullName)
                                                     ? "?"
                                                     : user.FullName.Substring(0, 1).ToUpper())
-                                            </div>
+                                            }
+                                        </div>
 
                                             <div>
                                                 <div class="user-name">

@@ -38,7 +38,7 @@ public class HomeController(DbConnectionFactory factory) : Controller
         }
 
         const string servicesSql = @"
-            SELECT TOP (3)
+            SELECT TOP (4)
                 s.ServiceID,
                 s.ServiceName,
                 c.CategoryName,

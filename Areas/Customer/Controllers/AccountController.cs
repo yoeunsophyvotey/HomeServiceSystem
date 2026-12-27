@@ -25,18 +25,92 @@ public class AccountController(DbConnectionFactory factory) : Controller
   return RedirectToAction("Index","Home",new{area="Customer"});
  }
  [HttpGet] public IActionResult Register()=>View(new RegisterInput());
- [HttpPost,ValidateAntiForgeryToken] public async Task<IActionResult> Register(RegisterInput input)
- {
-  if(string.IsNullOrWhiteSpace(input.FirstName)||string.IsNullOrWhiteSpace(input.LastName)||string.IsNullOrWhiteSpace(input.Email)||string.IsNullOrWhiteSpace(input.Phone)||input.Password.Length<8||input.Password!=input.ConfirmPassword){ModelState.AddModelError("","Complete all fields. Password must be at least 8 characters and both passwords must match.");return View(input);}
-  var fullName=(input.FirstName.Trim()+" "+input.LastName.Trim()).Trim(); var user=new User{FullName=fullName,Email=input.Email.Trim(),Phone=input.Phone.Trim(),Role="Customer",IsActive=true,CreatedAt=DateTime.Now}; user.PasswordHash=new PasswordHasher<User>().HashPassword(user,input.Password);
-  await using var cn=factory.CreateConnection(); await cn.OpenAsync(); await using var tx=await cn.BeginTransactionAsync();
-  try { using(var check=new SqlCommand("SELECT COUNT(1) FROM Users WHERE Email=@Email",cn,(SqlTransaction)tx)){check.Parameters.Add("@Email",SqlDbType.NVarChar,255).Value=user.Email;if(Convert.ToInt32(await check.ExecuteScalarAsync())>0){ModelState.AddModelError("","This email is already registered.");return View(input);}}
-   using var cmd=new SqlCommand("INSERT INTO Users(FullName,Email,PasswordHash,Phone,Role,IsActive,CreatedAt) OUTPUT INSERTED.UserID VALUES(@Name,@Email,@Hash,@Phone,'Customer',1,@Created)",cn,(SqlTransaction)tx);
-   cmd.Parameters.Add("@Name",SqlDbType.NVarChar,100).Value=user.FullName;cmd.Parameters.Add("@Email",SqlDbType.NVarChar,255).Value=user.Email;cmd.Parameters.Add("@Hash",SqlDbType.NVarChar,-1).Value=user.PasswordHash;cmd.Parameters.Add("@Phone",SqlDbType.NVarChar,20).Value=user.Phone;cmd.Parameters.Add("@Created",SqlDbType.DateTime2).Value=user.CreatedAt;
-   int userId=Convert.ToInt32(await cmd.ExecuteScalarAsync()); using var customer=new SqlCommand("INSERT INTO Customer(UserID,Address) VALUES(@UserID,NULL)",cn,(SqlTransaction)tx);customer.Parameters.Add("@UserID",SqlDbType.Int).Value=userId;await customer.ExecuteNonQueryAsync();await tx.CommitAsync();
-  }catch{await tx.RollbackAsync();throw;}
-  TempData["Notice"]="Your account has been created. Please log in.";return RedirectToAction(nameof(Login));
- }
- [HttpPost,ValidateAntiForgeryToken] public async Task<IActionResult> Logout(){await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);return RedirectToAction(nameof(Login));}
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Register(RegisterInput input)
+    {
+        // Validate all fields before accessing the database
+        if (!ModelState.IsValid)
+            return View(input);
+
+        var fullName = (input.FirstName.Trim() + " " + input.LastName.Trim()).Trim();
+        var email = input.Email.Trim().ToLowerInvariant();
+        var phone = input.Phone.Trim();
+
+        await using var cn = factory.CreateConnection();
+        await cn.OpenAsync();
+
+        // Check whether the email already exists
+        await using (var check = new SqlCommand(
+            "SELECT COUNT(1) FROM Users WHERE Email = @Email", cn))
+        {
+            check.Parameters.Add("@Email", SqlDbType.NVarChar, 255).Value = email;
+
+            if (Convert.ToInt32(await check.ExecuteScalarAsync()) > 0)
+            {
+                ModelState.AddModelError(
+                    nameof(input.Email),
+                    "This email is already registered.");
+
+                return View(input);
+            }
+        }
+
+        var user = new User
+        {
+            FullName = fullName,
+            Email = email,
+            Phone = phone,
+            Role = "Customer",
+            IsActive = true,
+            CreatedAt = DateTime.Now
+        };
+
+        user.PasswordHash =
+            new PasswordHasher<User>().HashPassword(user, input.Password);
+
+        await using var tx = await cn.BeginTransactionAsync();
+
+        try
+        {
+            await using (var cmd = new SqlCommand(@"
+            INSERT INTO Users
+                (FullName, Email, PasswordHash, Phone, Role, IsActive, CreatedAt)
+            OUTPUT INSERTED.UserID
+            VALUES
+                (@Name, @Email, @Hash, @Phone, 'Customer', 1, @Created)",
+                cn, (SqlTransaction)tx))
+            {
+                cmd.Parameters.Add("@Name", SqlDbType.NVarChar, 100).Value = user.FullName;
+                cmd.Parameters.Add("@Email", SqlDbType.NVarChar, 255).Value = user.Email;
+                cmd.Parameters.Add("@Hash", SqlDbType.NVarChar, -1).Value = user.PasswordHash;
+                cmd.Parameters.Add("@Phone", SqlDbType.NVarChar, 20).Value = user.Phone;
+                cmd.Parameters.Add("@Created", SqlDbType.DateTime2).Value = user.CreatedAt;
+
+                int userId = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+
+                await using var customer = new SqlCommand(
+                    "INSERT INTO Customer(UserID, Address) VALUES(@UserID, NULL)",
+                    cn, (SqlTransaction)tx);
+
+                customer.Parameters.Add("@UserID", SqlDbType.Int).Value = userId;
+
+                await customer.ExecuteNonQueryAsync();
+            }
+
+            await tx.CommitAsync();
+        }
+        catch
+        {
+            await tx.RollbackAsync();
+            throw;
+        }
+
+        TempData["Notice"] = "Your account has been created. Please log in.";
+
+        return RedirectToAction(nameof(Login));
+    }
+
+    [HttpPost,ValidateAntiForgeryToken] public async Task<IActionResult> Logout(){await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);return RedirectToAction(nameof(Login));}
  public IActionResult ForgotPassword()=>View(); public IActionResult ResetSent()=>View(); public IActionResult ResetPassword()=>View(); public IActionResult PasswordSuccess()=>View(); public IActionResult Verify()=>View();
 }

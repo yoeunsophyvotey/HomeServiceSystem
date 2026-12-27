@@ -78,8 +78,7 @@ namespace HomeServiceBooking.Controllers
                 INNER JOIN Booking b
                     ON bs.BookingID = b.BookingID
                 WHERE ba.ProviderID = p.ProviderID
-                  AND b.ScheduledDate >= @Today
-                  AND b.ScheduledDate < @Tomorrow
+                
             ) AS AssignedJobs
 
         FROM Provider p
