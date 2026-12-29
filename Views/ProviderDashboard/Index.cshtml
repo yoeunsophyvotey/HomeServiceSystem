@@ -110,6 +110,59 @@
                             </div>
 
                         </div>
+                        <!-- ASSIGNED TEAM -->
+                        <div class="assigned-team">
+
+                            <div class="team-heading">
+                                <i class="fa-solid fa-users"></i>
+                                <strong>Assigned Team</strong>
+
+                                <span class="team-count">
+                                    @(job.TeamMembers?.Count ?? 0) Members
+                                </span>
+                            </div>
+
+                            @if (job.TeamMembers != null && job.TeamMembers.Any())
+                            {
+                                <div class="team-members">
+
+                                    @foreach (var member in job.TeamMembers)
+                                    {
+                                        <div class="team-member">
+
+                                            @if (!string.IsNullOrEmpty(member.ProfileImage))
+                                            {
+                                                <img src="@member.ProfileImage"
+                                                     alt="@member.FullName"
+                                                     class="team-avatar" />
+                                            }
+                                            else
+                                            {
+                                                <div class="team-avatar-placeholder">
+                                                    <i class="fa-solid fa-user"></i>
+                                                </div>
+                                            }
+
+                                            <div class="team-member-info">
+                                                <strong>@member.FullName</strong>
+
+                                                @if (member.IsCurrentProvider)
+                                                {
+                                                    <span class="you-badge">You</span>
+                                                }
+                                            </div>
+
+                                        </div>
+                                    }
+
+                                </div>
+                            }
+                            else
+                            {
+                                <small class="no-team">No team members found.</small>
+                            }
+
+                        </div>
 
                         <div class="job-card-footer">
                             <span>
@@ -174,8 +227,9 @@
             <div class="side-card">
                 <div class="section-header">
                     <h5>My Availability</h5>
-                    <a asp-controller="ProviderAvailability"
-                       asp-action="Index">
+                    <a asp-controller="MyAvailability"
+                       asp-action="Index"
+                       class="manage-link">
                         Manage
                     </a>
                 </div>
@@ -594,5 +648,88 @@
         .empty-jobs p {
             color: #586274;
         }
+    /* ===== Assigned Team ===== */
 
+    .assigned-team {
+        padding: 15px 0;
+        border-bottom: 1px solid #DDE1E8;
+    }
+
+    .team-heading {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 13px;
+        color: #273247;
+        font-size: 13px;
+    }
+
+        .team-heading i {
+            color: #A77D22;
+            font-size: 15px;
+        }
+
+    .team-count {
+        margin-left: auto;
+        color: #687386;
+        font-size: 11px;
+        font-weight: 600;
+    }
+
+    .team-members {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+
+    .team-member {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        background: #F5F6F8;
+        border: 1px solid #E0E4EA;
+        border-radius: 9px;
+        padding: 8px 12px;
+    }
+
+    .team-avatar,
+    .team-avatar-placeholder {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        object-fit: cover;
+        flex-shrink: 0;
+    }
+
+    .team-avatar-placeholder {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #E9DFC5;
+        color: #8A6418;
+    }
+
+    .team-member-info {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+    }
+
+        .team-member-info strong {
+            color: #273247;
+            font-size: 12px;
+        }
+
+    .you-badge {
+        background: #E5F1E9;
+        color: #287344;
+        padding: 3px 7px;
+        border-radius: 5px;
+        font-size: 10px;
+        font-weight: 700;
+    }
+
+    .no-team {
+        color: #7A8493;
+    }
 </style>

@@ -697,6 +697,26 @@
         @@media(max-width:900px) { .page-header { flex-direction:column; gap:14px; } .stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .filters { flex-wrap:wrap; } .search-box { flex-basis:100%; } }
         @@media(max-width:600px) { .stats { grid-template-columns:1fr; } .main { padding-left:15px; padding-right:15px; } }
 
+        .provider-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            min-width: 130px;
+        }
+
+        .provider-item {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            color: #344054;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+            .provider-item i {
+                color: #5c6ac4;
+                font-size: 11px;
+            }
     </style>
     <link rel="stylesheet" href="~/css/sidebar.css" asp-append-version="true" />
 </head>
@@ -836,7 +856,24 @@
                                 <td><div class="date-text">@bookingDateText</div><div class="sub-text">@bookingTimeText</div></td>
                                 <td><div class="address-cell"><i class="fa-solid fa-location-dot"></i> @addressText</div></td>
                                 <td><span class="status @statusClass">@(string.IsNullOrWhiteSpace(status) ? "Unknown" : status)</span></td>
-                                <td><span class="provider-name">@(providerNames.Any() ? providerNames.Count + " Provider" + (providerNames.Count > 1 ? "s" : "") : "-")</span></td>
+                                <td>
+                                    @if (providerNames.Any())
+                                    {
+                                        <div class="provider-list">
+                                            @foreach (var name in providerNames)
+                                            {
+                                                <div class="provider-item">
+                                                    <i class="fa-solid fa-user-check"></i>
+                                                    <span>@name</span>
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <span class="provider-name">-</span>
+                                    }
+                                </td>
                                 <td><span class="payment-badge @paymentClass">@paymentText</span></td>
                                 <td><span class="amount">$@totalAmount.ToString("N2")</span></td>
                                 <td class="action-cell"><button type="button" class="view-btn" data-id="@booking.BookingID" data-customer="@customerName" data-email="@customerEmail" data-phone="@customerPhone" data-address="@addressText" data-service="@serviceText" data-provider="@providerText" data-date="@bookingDateText" data-time="@bookingTimeText" data-status="@status" data-amount="@totalAmount.ToString("N2")" data-notes="@(booking.Notes ?? "No notes")" data-payment="@paymentText"><i class="fa-solid fa-eye"></i> Details</button></td>

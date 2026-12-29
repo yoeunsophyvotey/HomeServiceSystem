@@ -35,6 +35,7 @@
             <form asp-action="Create"
                   method="post"
                   class="form-card">
+
                 <div asp-validation-summary="ModelOnly"
                      class="validation">
                 </div>
@@ -50,18 +51,35 @@
                        placeholder="Street, district, Phnom Penh"
                        required />
 
-                <label asp-for="Date">Select date</label>
-                <input asp-for="Date"
-                       type="date"
-                       min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                <!-- Booking Date -->
+                <label for="bookingDate">Select date</label>
 
+                <input type="text"
+                       id="bookingDate"
+                       name="Date"
+                       value="@Model.Date.ToString("yyyy-MM-dd")"
+                       placeholder="Select booking date"
+                       autocomplete="off"
+                       required />
+
+                <span asp-validation-for="Date"
+                      class="validation"></span>
+
+                <!-- Booking Time -->
                 <label asp-for="Time">Select time</label>
-                <select asp-for="Time">
-                    <option>09:00 AM</option>
-                    <option>10:00 AM</option>
-                    <option>01:00 PM</option>
-                    <option>02:00 PM</option>
-                    <option>03:00 PM</option>
+
+                <select asp-for="Time" required>
+                    <option value="" selected disabled>Select time</option>
+
+                    <option value="07:00 AM">07:00 AM</option>
+                    <option value="08:00 AM">08:00 AM</option>
+                    <option value="09:00 AM">09:00 AM</option>
+                    <option value="10:00 AM">10:00 AM</option>
+                    <option value="12:00 PM">12:00 PM</option>
+                    <option value="01:00 PM">01:00 PM</option>
+                    <option value="02:00 PM">02:00 PM</option>
+                    <option value="03:00 PM">03:00 PM</option>
+                    <option value="04:00 PM">04:00 PM</option>
                 </select>
 
                 <label asp-for="Instructions">
@@ -72,13 +90,15 @@
                           rows="4"
                           maxlength="200"
                           placeholder="Enter any special instructions..."></textarea>
-                <button class="btn btn-primary"
-                        type="submit">
+
+                <button class="btn btn-primary" type="submit">
                     Confirm Booking
                 </button>
+
             </form>
         </div>
 
+        <!-- Booking Summary -->
         <aside class="summary-card">
             <h3>Booking summary</h3>
 
@@ -103,18 +123,13 @@
                 <strong>$@Model.ServicePrice.ToString("F2")</strong>
             </div>
         </aside>
-        <div style="background:#fff3cd; padding:15px; margin-top:15px;">
-            <h4>Debug Information</h4>
-            <p>Database: @ViewBag.DatabaseName</p>
-            <p>Server: @ViewBag.ServerName</p>
-            <p>Service Price: @ViewBag.DebugPrice</p>
-        </div>
+
+        
 
     </div>
 </section>
 
-
-
+<!-- Booking Success Popup -->
 @if (showBookingSuccess)
 {
     <div class="booking-success-overlay">
@@ -132,6 +147,7 @@
 
             <div class="success-message">
                 <strong>Your booking is pending assignment.</strong>
+
                 <p>
                     A manager will assign a technician to your booking soon.
                 </p>
@@ -154,6 +170,52 @@
         </div>
     </div>
 }
+
+<!-- Flatpickr Calendar Library -->
+<link rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css" />
+
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+
+        const dateInput = document.getElementById("bookingDate");
+
+        if (!dateInput) {
+            console.error("Booking date input not found.");
+            return;
+        }
+
+        if (typeof flatpickr === "undefined") {
+            console.error("Flatpickr library failed to load.");
+            return;
+        }
+
+        flatpickr(dateInput, {
+            dateFormat: "Y-m-d",
+
+            altInput: true,
+            altFormat: "F j, Y",
+
+            minDate: "today",
+
+            allowInput: false,
+
+            disableMobile: true,
+
+            disable: [
+                function (date) {
+                    // Sunday = 0
+                    // Saturday = 6
+                    return date.getDay() === 0 ||
+                        date.getDay() === 6;
+                }
+            ]
+        });
+
+    });
+</script>
 
 <style>
     .booking-success-overlay {

@@ -31,6 +31,7 @@ namespace HomeServiceBooking.Models
     {
         public int ProviderID { get; set; }
         public string FullName { get; set; } = "";
+        public string? ProfileImage { get; set; }
         public bool IsCurrentProvider { get; set; }
     }
 }

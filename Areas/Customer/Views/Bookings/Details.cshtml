@@ -330,32 +330,46 @@
                 </div>
 
 
+                
                 <!-- Assigned Technicians -->
                 <div class="booking-panel">
                     <h3>
                         Assigned Technicians
-                        (@Model.Services.Sum(s => s.Technicians.Count))
+                        (@Model.Services.Sum(s => s.AssignedProviders.Count))
                     </h3>
 
                     <div class="technician-list">
                         @foreach (var service in Model.Services)
                         {
-                            @foreach (var technician in service.Technicians)
+                            @foreach (var provider in service.AssignedProviders)
                             {
                                 <div class="technician-item">
+
                                     <div class="technician-avatar">
-                                        <i class="fa-solid fa-user"></i>
+                                        @if (!string.IsNullOrWhiteSpace(provider.ProfileImage))
+                                        {
+                                            <img src="@Url.Content(provider.ProfileImage)"
+                                                 alt="@provider.FullName"
+                                                 class="technician-profile-img" />
+                                        }
+                                        else
+                                        {
+                                            <i class="fa-solid fa-user"></i>
+                                        }
                                     </div>
 
                                     <div>
-                                        <strong>@technician</strong>
+                                        <strong>@provider.FullName</strong>
                                         <small>@service.ServiceName</small>
                                     </div>
+
                                 </div>
                             }
                         }
+                        
+                        
 
-                        @if (!Model.Services.Any(s => s.Technicians.Count > 0))
+                        @if (!Model.Services.Any(s => s.AssignedProviders.Count > 0))
                         {
                             <p>No technicians assigned yet.</p>
                         }
@@ -466,3 +480,26 @@
 
     </div>
 </section>
+<style>
+    .technician-avatar {
+        width: 65px;
+        height: 65px;
+        min-width: 65px;
+        min-height: 65px;
+        border-radius: 50%;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .technician-profile-img {
+        width: 100%;
+        height: 100%;
+        display: block;
+        border-radius: 50%;
+        object-fit: cover;
+        object-position: center;
+    }
+</style>

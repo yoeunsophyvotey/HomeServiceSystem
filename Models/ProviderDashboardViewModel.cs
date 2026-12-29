@@ -22,10 +22,12 @@ namespace HomeServiceBooking.Models
             = new();
     }
 
+
     public class ProviderJobViewModel
     {
         public int AssignmentID { get; set; }
         public int BookingID { get; set; }
+        public int BookingServiceID { get; set; }
         public string ServiceName { get; set; } = "";
         public string? ImagePath { get; set; }
         public string CustomerName { get; set; } = "";
@@ -33,7 +35,15 @@ namespace HomeServiceBooking.Models
         public TimeSpan ScheduledTime { get; set; }
         public string Address { get; set; } = "";
         public string Status { get; set; } = "";
+
+        // Assigned Team
+        public List<ProviderTeamMemberViewModel> TeamMembers { get; set; } = new();
     }
+
+
+   
+
+
 
 
 }

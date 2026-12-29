@@ -16,6 +16,19 @@
 
 <section class="my-bookings-page">
     <div class="my-bookings-container">
+        @if (TempData["BookingMessage"] != null)
+        {
+            <div class="booking-alert booking-alert-success">
+                @TempData["BookingMessage"]
+            </div>
+        }
+
+        @if (TempData["BookingError"] != null)
+        {
+            <div class="booking-alert booking-alert-error">
+                @TempData["BookingError"]
+            </div>
+        }
 
         <div class="my-bookings-hero">
             <div>
@@ -96,15 +109,41 @@
                             </div>
 
                             <div class="booking-actions">
-                                <a asp-action="Details"
-                                   asp-route-id="@booking.Id"
-                                   class="booking-view-btn">
-                                    View Details
-                                </a>
+
+                                @if (!booking.Status.Equals(
+                                    "Cancelled",
+                                    StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <a asp-action="Details"
+                                       asp-route-id="@booking.Id"
+                                       class="booking-view-btn">
+                                        View Details
+                                    </a>
+                                }
 
                                 @if (booking.Status.Equals(
-                               "Completed (Unpaid)",
-                               StringComparison.OrdinalIgnoreCase))
+                                    "Pending",
+                                    StringComparison.OrdinalIgnoreCase)
+                                    && string.IsNullOrWhiteSpace(booking.Technician))
+                                {
+                                    <form asp-action="Cancel"
+                                          method="post"
+                                          class="cancel-booking-form"
+                                          onsubmit="return confirm('Are you sure you want to cancel this booking?');">
+
+                                        @Html.AntiForgeryToken()
+
+                                        <input type="hidden" name="id" value="@booking.Id" />
+
+                                        <button type="submit" class="booking-cancel-btn">
+                                            <i class="fa-solid fa-xmark"></i>
+                                            Cancel Booking
+                                        </button>
+                                    </form>
+                                }
+                                else if (booking.Status.Equals(
+                                    "Completed (Unpaid)",
+                                    StringComparison.OrdinalIgnoreCase))
                                 {
                                     <a asp-area="Customer"
                                        asp-controller="Payments"
@@ -115,19 +154,22 @@
                                     </a>
                                 }
                                 else if (booking.Status.Equals(
-                                "Completed",
-                                StringComparison.OrdinalIgnoreCase))
+                                    "Completed",
+                                    StringComparison.OrdinalIgnoreCase))
                                 {
                                     <span class="booking-action-note">
                                         Service completed
                                     </span>
                                 }
-                                else
+                                else if (!booking.Status.Equals(
+                                    "Cancelled",
+                                    StringComparison.OrdinalIgnoreCase))
                                 {
                                     <span class="booking-action-note">
                                         View booking
                                     </span>
                                 }
+
                             </div>
                         </div>
 
@@ -242,3 +284,37 @@
         sort.addEventListener("change", filterAndSort);
     });
 </script>
+<style>
+    .cancel-booking-form {
+        width: 100%;
+    }
+
+    .booking-cancel-btn {
+        width: 100%;
+        min-height: 42px;
+        padding: 10px 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        background: #fff5f5;
+        color: #d64545;
+        border: 1px solid #f0caca;
+        border-radius: 8px;
+        font-size: 10px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+
+        .booking-cancel-btn:hover {
+            background: #d64545;
+            color: white;
+            border-color: #d64545;
+            box-shadow: 0 3px 8px rgba(214, 69, 69, 0.15);
+        }
+
+        .booking-cancel-btn i {
+            font-size: 13px;
+        }
+</style>

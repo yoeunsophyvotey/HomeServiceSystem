@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using System.Data;
 using System.Security.Claims;
+using System.Text.Json;
 
 namespace HomeServiceBooking.Areas.Customer.Controllers;
 
@@ -43,6 +44,57 @@ public class BookingsController(DbConnectionFactory factory) : Controller
             .FirstOrDefault();
 
         return booking == null ? NotFound() : View(booking);
+    }
+
+    // Cancel booking only before a provider is assigned
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Cancel(int id)
+    {
+        var userId = int.Parse(
+            User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? throw new InvalidOperationException("User is not signed in."));
+
+        await using var connection = factory.CreateConnection();
+        await connection.OpenAsync();
+
+        const string sql = @"
+        UPDATE b
+        SET b.Status = 'Cancelled'
+        FROM dbo.Booking b
+        INNER JOIN dbo.Customer c
+            ON c.CustomerID = b.CustomerID
+        WHERE b.BookingID = @BookingID
+          AND c.UserID = @UserID
+          AND b.Status = 'Pending'
+          AND NOT EXISTS
+          (
+              SELECT 1
+              FROM dbo.BookingService bs
+              INNER JOIN dbo.BookingAssignment ba
+                  ON ba.BookingServiceID = bs.BookingServiceID
+              WHERE bs.BookingID = b.BookingID
+          );";
+
+        await using var command = new SqlCommand(sql, connection);
+
+        command.Parameters.Add("@BookingID", SqlDbType.Int).Value = id;
+        command.Parameters.Add("@UserID", SqlDbType.Int).Value = userId;
+
+        int rowsAffected = await command.ExecuteNonQueryAsync();
+
+        if (rowsAffected == 1)
+        {
+            TempData["BookingMessage"] =
+                "Your booking has been cancelled successfully.";
+        }
+        else
+        {
+            TempData["BookingError"] =
+                "This booking cannot be cancelled because a provider has already been assigned or the booking is no longer pending.";
+        }
+
+        return RedirectToAction(nameof(Index));
     }
 
     // Show a separate receipt for one paid service
@@ -241,11 +293,12 @@ public class BookingsController(DbConnectionFactory factory) : Controller
         bs.PriceAtBooking,
 
         CASE
+            WHEN b.Status = 'Cancelled' THEN 'Cancelled'
             WHEN paymentInfo.PaymentID IS NOT NULL THEN 'Completed'
             ELSE COALESCE(assignmentInfo.AssignmentStatus, 'Unassigned')
         END AS ServiceStatus,
 
-        assignmentInfo.ProviderName,
+        assignmentInfo.ProviderJson,
         r.ReviewID,
         r.Rating,
         r.Comment,
@@ -271,19 +324,23 @@ public class BookingsController(DbConnectionFactory factory) : Controller
                 WHERE ba.BookingServiceID = bs.BookingServiceID
             ) statusInfo
 
-            OUTER APPLY
+           OUTER APPLY
             (
                 SELECT
-                    STRING_AGG(
-                        CAST(u.FullName AS NVARCHAR(MAX)), ', '
-                    ) AS ProviderName,
+                    (
+                        SELECT
+                            u.FullName,
+                            u.ProfileImage
+                        FROM dbo.BookingAssignment ba
+                        LEFT JOIN dbo.Provider p
+                            ON p.ProviderID = ba.ProviderID
+                        LEFT JOIN dbo.Users u
+                            ON u.UserID = p.UserID
+                        WHERE ba.BookingServiceID = bs.BookingServiceID
+                        FOR JSON PATH
+                    ) AS ProviderJson,
+
                     statusInfo.AssignmentStatus
-                FROM dbo.BookingAssignment ba
-                LEFT JOIN dbo.Provider p
-                    ON p.ProviderID = ba.ProviderID
-                LEFT JOIN dbo.Users u
-                    ON u.UserID = p.UserID
-                WHERE ba.BookingServiceID = bs.BookingServiceID
             ) assignmentInfo
 
             LEFT JOIN dbo.Review r
@@ -327,6 +384,14 @@ public class BookingsController(DbConnectionFactory factory) : Controller
 
                 if (booking == null)
                     continue;
+                var providerJson = reader.IsDBNull(7)
+                                        ? null
+                                        : reader.GetString(7);
+
+                                                        var assignedProviders = string.IsNullOrWhiteSpace(providerJson)
+                                        ? new List<CustomerProviderSummary>()
+                                        : JsonSerializer.Deserialize<List<CustomerProviderSummary>>(providerJson)
+                                            ?? new List<CustomerProviderSummary>();
 
                 var service = new CustomerServiceSummary
                 {
@@ -337,14 +402,11 @@ public class BookingsController(DbConnectionFactory factory) : Controller
                     Price = reader.GetDecimal(5),
                     Status = reader.GetString(6),
 
-                    Technician = reader.IsDBNull(7) ? null : reader.GetString(7),
+                    Technician = string.Join(", ",
+                        assignedProviders.Select(p => p.FullName)),
 
-                    Technicians = reader.IsDBNull(7)
-                        ? new List<string>()
-                        : reader.GetString(7)
-                            .Split(',', StringSplitOptions.RemoveEmptyEntries)
-                            .Select(x => x.Trim())
-                            .ToList(),
+                                        AssignedProviders = assignedProviders,
+
 
                     HasReview = !reader.IsDBNull(8),
                     ReviewRating = reader.IsDBNull(9) ? null : reader.GetInt32(9),
@@ -361,9 +423,6 @@ public class BookingsController(DbConnectionFactory factory) : Controller
             }
         }
 
-
-        // Prepare summary fields for the existing booking list
-
         // Prepare summary fields for the existing booking list
         foreach (var booking in results)
         {
@@ -372,12 +431,21 @@ public class BookingsController(DbConnectionFactory factory) : Controller
 
             var firstService = booking.Services[0];
 
+            // Always load the service information, including cancelled bookings
             booking.ServiceName = booking.Services.Count == 1
                 ? firstService.ServiceName
                 : $"{firstService.ServiceName} + {booking.Services.Count - 1} more";
 
             booking.ImagePath = firstService.ImagePath;
             booking.Technician = firstService.Technician;
+
+            // Keep Cancelled status without recalculating it
+            if (booking.Status.Equals(
+                "Cancelled",
+                StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
 
             var statuses = booking.Services
                 .Select(s => (s.Status ?? "").Trim())

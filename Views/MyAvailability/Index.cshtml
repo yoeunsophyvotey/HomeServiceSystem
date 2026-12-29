@@ -2,6 +2,10 @@
 
 @{
     ViewData["Title"] = "My Availability";
+
+    var weekMonday = DateTime.Today.AddDays(
+        -(((int)DateTime.Today.DayOfWeek + 6) % 7)
+    );
 }
 
 <section class="section">
@@ -17,6 +21,9 @@
         <div class="card mb-4">
             <div class="card-header">
                 <h4>My Weekly Schedule</h4>
+                <p class="text-muted mb-0">
+                    Week of @weekMonday.ToString("dd MMM yyyy")
+                </p>
             </div>
 
             <div class="card-body">
@@ -27,28 +34,72 @@
                             <thead>
                                 <tr>
                                     <th>Day</th>
-                                    <th>Start Time</th>
-                                    <th>End Time</th>
+                                    <th>Working Hours</th>
                                     <th>Status</th>
                                 </tr>
                             </thead>
+
                             <tbody>
-                                @foreach (var item in Model.Schedule)
+                                @for (int i = 0; i < 5; i++)
                                 {
+                                    var currentDate = weekMonday.AddDays(i);
+
+                                    var item = Model.Schedule.FirstOrDefault(
+                                        x => x.DayOfWeek == i + 1
+                                    );
+
                                     <tr>
-                                        <td>@System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetDayName((DayOfWeek)item.DayOfWeek)</td>
-                                        <td>@DateTime.Today.Add(item.StartTime).ToString("hh:mm tt")</td>
-                                        <td>@DateTime.Today.Add(item.EndTime).ToString("hh:mm tt")</td>
                                         <td>
-                                            @if (item.IsAvailable)
+                                            <strong>
+                                                @currentDate.ToString("dddd")
+                                            </strong>
+                                            <br />
+                                            <small class="text-muted">
+                                                @currentDate.ToString("dd MMM yyyy")
+                                            </small>
+
+                                            @if (currentDate.Date == DateTime.Today)
                                             {
-                                                <span class="badge bg-success">Available</span>
+                                                <br />
+                                                <span class="badge bg-primary">Today</span>
+                                            }
+                                        </td>
+
+                                        <td>
+                                            @if (item != null)
+                                            {
+                                                <strong>
+                                                    @DateTime.Today.Add(item.StartTime).ToString("hh:mm tt")
+                                                    -
+                                                    @DateTime.Today.Add(item.EndTime).ToString("hh:mm tt")
+                                                </strong>
                                             }
                                             else
                                             {
-                                                <span class="badge bg-secondary">Unavailable</span>
+                                                <span class="text-muted">Not scheduled</span>
                                             }
                                         </td>
+
+                                       
+                                        <td>
+                                            @if (item == null)
+                                            {
+                                                <span class="badge bg-secondary">Unavailable</span>
+                                            }
+                                            else if (item.AvailabilityStatus == "Pending")
+                                            {
+                                                <span class="badge bg-warning text-dark">Pending</span>
+                                            }
+                                            else if (item.AvailabilityStatus == "Unavailable" || !item.IsAvailable)
+                                            {
+                                                <span class="badge bg-secondary">Unavailable</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-success">Available</span>
+                                            }
+                                        </td>
+
                                     </tr>
                                 }
                             </tbody>
@@ -57,7 +108,9 @@
                 }
                 else
                 {
-                    <p class="text-muted mb-0">No work schedule has been configured by your manager yet.</p>
+                    <p class="text-muted mb-0">
+                        No work schedule has been configured by your manager yet.
+                    </p>
                 }
             </div>
         </div>
@@ -80,6 +133,7 @@
                             <label asp-for="NewLeaveRequest.StartDate" class="form-label">
                                 Start Date
                             </label>
+
                             <input asp-for="NewLeaveRequest.StartDate"
                                    type="date"
                                    class="form-control"
@@ -90,6 +144,7 @@
                             <label asp-for="NewLeaveRequest.EndDate" class="form-label">
                                 End Date
                             </label>
+
                             <input asp-for="NewLeaveRequest.EndDate"
                                    type="date"
                                    class="form-control"
@@ -101,6 +156,7 @@
                         <label asp-for="NewLeaveRequest.Reason" class="form-label">
                             Reason
                         </label>
+
                         <textarea asp-for="NewLeaveRequest.Reason"
                                   class="form-control"
                                   rows="3"
@@ -137,6 +193,7 @@
                                     <th>Requested At</th>
                                 </tr>
                             </thead>
+
                             <tbody>
                                 @foreach (var request in Model.LeaveRequests)
                                 {
@@ -144,6 +201,7 @@
                                         <td>@request.StartDate.ToString("dd MMM yyyy")</td>
                                         <td>@request.EndDate.ToString("dd MMM yyyy")</td>
                                         <td>@request.Reason</td>
+
                                         <td>
                                             @if (request.Status == "Approved")
                                             {
@@ -158,8 +216,16 @@
                                                 <span class="badge bg-warning text-dark">Pending</span>
                                             }
                                         </td>
-                                        <td>@(string.IsNullOrWhiteSpace(request.ManagerNote) ? "-" : request.ManagerNote)</td>
-                                        <td>@request.RequestedAt.ToString("dd MMM yyyy")</td>
+
+                                        <td>
+                                            @(string.IsNullOrWhiteSpace(request.ManagerNote)
+                                                ? "-"
+                                                : request.ManagerNote)
+                                        </td>
+
+                                        <td>
+                                            @request.RequestedAt.ToString("dd MMM yyyy")
+                                        </td>
                                     </tr>
                                 }
                             </tbody>
@@ -168,7 +234,9 @@
                 }
                 else
                 {
-                    <p class="text-muted mb-0">You haven't submitted any leave requests yet.</p>
+                    <p class="text-muted mb-0">
+                        You haven't submitted any leave requests yet.
+                    </p>
                 }
             </div>
         </div>

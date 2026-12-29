@@ -3,6 +3,10 @@
 @{
     ViewData["Title"] = "My Profile";
     Layout = null;
+
+    var profileController = User.IsInRole("Provider")
+        ? "ProviderDashboard"
+        : "Dashboard";
 }
 
 <!DOCTYPE html>
@@ -377,7 +381,16 @@
                     <div class="card profile-card">
 
                         <div class="profile-picture">
-                            <i class="fa-solid fa-user"></i>
+                            @if (!string.IsNullOrWhiteSpace(Model.ProfileImage))
+                            {
+                                <img src="@Model.ProfileImage"
+                                     alt="Profile Picture"
+                                     style="width: 105px; height: 105px; border-radius: 50%; object-fit: cover;" />
+                            }
+                            else
+                            {
+                                <i class="fa-solid fa-user"></i>
+                            }
                         </div>
 
                         <h2>@Model.FirstName @Model.LastName</h2>
@@ -454,7 +467,7 @@
                             </div>
                         }
 
-                        <form asp-controller="Dashboard"
+                        <form asp-controller="@profileController"
                               asp-action="UpdateProfile"
                               method="post">
 
@@ -540,7 +553,7 @@
                             </div>
                         }
 
-                        <form asp-controller="Dashboard"
+                        <form asp-controller="@profileController"
                               asp-action="ChangePassword"
                               method="post">
 

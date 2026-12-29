@@ -118,6 +118,8 @@ public class BookingSummary
     public DateTime Date { get; set; }
     public string Address { get; set; } = "";
     public string? Technician { get; set; }
+
+    public List<string?> TechnicianImages { get; set; } = new();
     public decimal Amount { get; set; }
     public string? ImagePath { get; set; }
 
@@ -128,6 +130,12 @@ public class BookingSummary
     public DateTime? ReviewDate { get; set; }
 }
 
+
+public class CustomerProviderSummary
+{
+    public string FullName { get; set; } = "";
+    public string? ProfileImage { get; set; }
+}
 
 public class CustomerServiceSummary
 {
@@ -142,7 +150,8 @@ public class CustomerServiceSummary
     public string Status { get; set; } = "Unassigned";
 
     public string? Technician { get; set; }
-    public List<string> Technicians { get; set; } = new();
+
+    public List<CustomerProviderSummary> AssignedProviders { get; set; } = new();
 
     public bool HasReview { get; set; }
     public int? ReviewRating { get; set; }

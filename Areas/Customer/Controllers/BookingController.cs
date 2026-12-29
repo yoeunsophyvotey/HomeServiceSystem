@@ -20,7 +20,7 @@ public class BookingController(DbConnectionFactory factory) : Controller
         var m = new BookingInput
         {
             ServiceName = service,
-            Date = DateTime.Today.AddDays(1)
+            Date = GetNextWorkingDay(DateTime.Today)
         };
 
         if (serviceId > 0)
@@ -61,12 +61,26 @@ public class BookingController(DbConnectionFactory factory) : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(BookingInput input)
     {
+        // Prevent booking past dates
         if (input.Date.Date < DateTime.Today)
         {
-            ModelState.AddModelError("Date", "Please select a future date.");
+            ModelState.AddModelError(
+                "Date",
+                "Please select a future date.");
+
             return View(input);
         }
 
+        // Prevent booking on Saturday and Sunday
+        if (input.Date.DayOfWeek == DayOfWeek.Saturday ||
+            input.Date.DayOfWeek == DayOfWeek.Sunday)
+        {
+            ModelState.AddModelError(
+                "Date",
+                "Bookings are only available from Monday to Friday. Please select a weekday.");
+
+            return View(input);
+        }
         if (!DateTime.TryParse(
             input.Time,
             CultureInfo.InvariantCulture,
@@ -179,4 +193,17 @@ public class BookingController(DbConnectionFactory factory) : Controller
 
     public IActionResult Receipt() =>
         RedirectToAction("Index", "Bookings", new { area = "Customer" });
+
+    private static DateTime GetNextWorkingDay(DateTime date)
+    {
+        date = date.AddDays(1);
+
+        while (date.DayOfWeek == DayOfWeek.Saturday ||
+               date.DayOfWeek == DayOfWeek.Sunday)
+        {
+            date = date.AddDays(1);
+        }
+
+        return date;
+    }
 }

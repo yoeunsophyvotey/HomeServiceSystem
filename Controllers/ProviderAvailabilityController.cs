@@ -1,10 +1,11 @@
 ﻿
+using HomeServiceBooking.Data;
+using HomeServiceBooking.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.Data.SqlClient;
-using HomeServiceBooking.Data;
-using HomeServiceBooking.Models;
+using System.Data;
 
 namespace HomeServiceBooking.Controllers
 {
@@ -20,111 +21,44 @@ namespace HomeServiceBooking.Controllers
 
         // READ
 
-        public async Task<IActionResult> Index()
+
+        public async Task<IActionResult> Index(DateTime? date)
         {
+            DateTime selectedDate = (date ?? DateTime.Today).Date;
+            ViewBag.SelectedDate = selectedDate.ToString("yyyy-MM-dd");
+
+            // ProviderAvailability uses 1 = Monday ... 5 = Friday.
+            int dayOfWeek = selectedDate.DayOfWeek == DayOfWeek.Sunday
+                ? 7
+                : (int)selectedDate.DayOfWeek;
+
             var result = new List<ProviderAvailabilityViewModel>();
-            var leaveDatesByProvider = new Dictionary<int, List<DateTime>>();
 
             using var connection = _factory.CreateConnection();
             await connection.OpenAsync();
 
-            string sql = @"
+            const string providerSql = @"
         SELECT
-            0 AS AvailabilityID,
             p.ProviderID,
             u.FullName AS ProviderName,
-
-            ISNULL(
-                (
-                    SELECT STRING_AGG(c.CategoryName, ', ')
-                    FROM ProviderSkills ps
-                    INNER JOIN Category c
-                        ON ps.CategoryID = c.CategoryID
-                    WHERE ps.ProviderID = p.ProviderID
-                ), ''
-            ) AS CategoryNames,
-
-            ISNULL(schedule.WorkingDays, 'No Working Days') AS WorkingDays,
-
-            ISNULL(schedule.StartTime, CAST('07:00' AS TIME)) AS StartTime,
-            ISNULL(schedule.EndTime, CAST('17:00' AS TIME)) AS EndTime,
-
-            CAST(ISNULL(schedule.IsAvailable, 1) AS BIT) AS IsAvailable,
-
-            CASE
-                WHEN EXISTS
-                (
-                    SELECT 1
-                    FROM ProviderLeaveRequest lr
-                    WHERE lr.ProviderID = p.ProviderID
-                      AND lr.Status = 'Approved'
-                      AND CAST(GETDATE() AS date)
-                          BETWEEN CAST(lr.StartDate AS date)
-                          AND CAST(lr.EndDate AS date)
-                )
-                THEN 'On Leave'
-
-                WHEN ISNULL(schedule.IsAvailable, 1) = 1
-                THEN 'Available'
-
-                ELSE 'Unavailable'
-            END AS AvailabilityStatus,
-
-            (
-                SELECT COUNT(*)
-                FROM BookingAssignment ba
-                INNER JOIN BookingService bs
-                    ON ba.BookingServiceID = bs.BookingServiceID
-                INNER JOIN Booking b
-                    ON bs.BookingID = b.BookingID
-                WHERE ba.ProviderID = p.ProviderID
-                
-            ) AS AssignedJobs
-
+            ISNULL((
+                SELECT STRING_AGG(c.CategoryName, ', ')
+                FROM ProviderSkills ps
+                INNER JOIN Category c ON ps.CategoryID = c.CategoryID
+                WHERE ps.ProviderID = p.ProviderID
+            ), '') AS CategoryNames
         FROM Provider p
-        INNER JOIN [Users] u
-            ON p.UserID = u.UserID
-            AND u.IsActive = 1
+        INNER JOIN [Users] u ON p.UserID = u.UserID
+        WHERE u.IsActive = 1
+        ORDER BY u.FullName;";
 
-        OUTER APPLY
-        (
-            SELECT
-                MIN(StartTime) AS StartTime,
-                MAX(EndTime) AS EndTime,
-                MIN(CAST(IsAvailable AS INT)) AS IsAvailable,
-
-                STRING_AGG(
-                    CASE DayOfWeek
-                        WHEN 1 THEN 'Monday'
-                        WHEN 2 THEN 'Tuesday'
-                        WHEN 3 THEN 'Wednesday'
-                        WHEN 4 THEN 'Thursday'
-                        WHEN 5 THEN 'Friday'
-                    END,
-                    ', '
-                ) WITHIN GROUP (ORDER BY DayOfWeek) AS WorkingDays
-
-            FROM ProviderAvailability
-            WHERE ProviderID = p.ProviderID
-              AND DayOfWeek BETWEEN 1 AND 5
-        ) schedule
-
-        ORDER BY u.FullName";
-
-            using (var command = new SqlCommand(sql, connection))
+            using (var command = new SqlCommand(providerSql, connection))
+            using (var reader = await command.ExecuteReaderAsync())
             {
-                command.Parameters.AddWithValue("@Today", DateTime.Today);
-                command.Parameters.AddWithValue("@Tomorrow", DateTime.Today.AddDays(1));
-
-                using var reader = await command.ExecuteReaderAsync();
-
                 while (await reader.ReadAsync())
                 {
                     result.Add(new ProviderAvailabilityViewModel
                     {
-                        AvailabilityID = reader.GetInt32(
-                            reader.GetOrdinal("AvailabilityID")),
-
                         ProviderID = reader.GetInt32(
                             reader.GetOrdinal("ProviderID")),
 
@@ -134,78 +68,348 @@ namespace HomeServiceBooking.Controllers
                         CategoryNames = reader.GetString(
                             reader.GetOrdinal("CategoryNames")),
 
-                        WorkingDays = reader.GetString(
-                            reader.GetOrdinal("WorkingDays")),
-
-                        StartTime = reader.GetTimeSpan(
-                            reader.GetOrdinal("StartTime")),
-
-                        EndTime = reader.GetTimeSpan(
-                            reader.GetOrdinal("EndTime")),
-
-                        IsAvailable = reader.GetBoolean(
-                            reader.GetOrdinal("IsAvailable")),
-
-                        AvailabilityStatus = reader.GetString(
-                            reader.GetOrdinal("AvailabilityStatus")),
-
-                        AssignedJobs = reader.GetInt32(
-                            reader.GetOrdinal("AssignedJobs"))
+                        WorkingDays = "Monday - Friday"
                     });
                 }
             }
 
-            // LOAD ALL APPROVED LEAVE DATES
-            string leaveSql = @"
-                SELECT
-                    ProviderID,
-                    CAST(StartDate AS date) AS StartDate,
-                    CAST(EndDate AS date) AS EndDate
-                FROM ProviderLeaveRequest
-                WHERE Status = 'Approved'
-                ORDER BY StartDate";
-
-            using (var leaveCommand = new SqlCommand(leaveSql, connection))
-            using (var leaveReader = await leaveCommand.ExecuteReaderAsync())
-            {
-                while (await leaveReader.ReadAsync())
-                {
-                    int providerId = leaveReader.GetInt32(
-                        leaveReader.GetOrdinal("ProviderID"));
-
-                    DateTime startDate = leaveReader.GetDateTime(
-                        leaveReader.GetOrdinal("StartDate"));
-
-                    DateTime endDate = leaveReader.GetDateTime(
-                        leaveReader.GetOrdinal("EndDate"));
-
-                    if (!leaveDatesByProvider.ContainsKey(providerId))
-                    {
-                        leaveDatesByProvider[providerId] = new List<DateTime>();
-                    }
-
-                    for (DateTime date = startDate;
-                         date <= endDate;
-                         date = date.AddDays(1))
-                    {
-                        leaveDatesByProvider[providerId].Add(date);
-                    }
-                }
-            }
-
-            // ASSIGN LEAVE DATES TO EACH PROVIDER
             foreach (var provider in result)
             {
-                if (leaveDatesByProvider.TryGetValue(
-                    provider.ProviderID, out var dates))
+                // Get the provider's schedule for the selected weekday.
+                const string scheduleSql = @"
+            SELECT TOP 1 StartTime, EndTime, IsAvailable
+            FROM ProviderAvailability
+            WHERE ProviderID = @ProviderID
+              AND DayOfWeek = @DayOfWeek;";
+
+                bool hasSchedule = false;
+                bool scheduleEnabled = false;
+                TimeSpan startTime = TimeSpan.FromHours(7);
+                TimeSpan endTime = TimeSpan.FromHours(17);
+
+                using (var command = new SqlCommand(scheduleSql, connection))
                 {
-                    provider.ApprovedLeaveDates = dates;
+                    command.Parameters.AddWithValue("@ProviderID", provider.ProviderID);
+                    command.Parameters.AddWithValue("@DayOfWeek", dayOfWeek);
+
+                    using var reader = await command.ExecuteReaderAsync();
+
+                    if (await reader.ReadAsync())
+                    {
+                        hasSchedule = true;
+                        startTime = reader.GetTimeSpan(
+                            reader.GetOrdinal("StartTime"));
+                        endTime = reader.GetTimeSpan(
+                            reader.GetOrdinal("EndTime"));
+                        scheduleEnabled = reader.GetBoolean(
+                            reader.GetOrdinal("IsAvailable"));
+                    }
                 }
+
+                provider.StartTime = startTime;
+                provider.EndTime = endTime;
+
+                // Check approved leave on the selected date.
+                const string leaveSql = @"
+            SELECT COUNT(1)
+            FROM ProviderLeaveRequest
+            WHERE ProviderID = @ProviderID
+              AND Status = 'Approved'
+              AND @SelectedDate BETWEEN
+                  CAST(StartDate AS date) AND CAST(EndDate AS date);";
+
+                bool onApprovedLeave;
+
+                using (var command = new SqlCommand(leaveSql, connection))
+                {
+                    command.Parameters.AddWithValue("@ProviderID", provider.ProviderID);
+                    command.Parameters.Add("@SelectedDate", SqlDbType.Date).Value =
+                        selectedDate;
+
+                    onApprovedLeave = Convert.ToInt32(
+                        await command.ExecuteScalarAsync()) > 0;
+                }
+
+                // Count assigned jobs for this selected date.
+                const string jobsSql = @"
+            SELECT COUNT(1)
+            FROM BookingAssignment ba
+            INNER JOIN BookingService bs
+                ON ba.BookingServiceID = bs.BookingServiceID
+            INNER JOIN Booking b
+                ON bs.BookingID = b.BookingID
+            WHERE ba.ProviderID = @ProviderID
+              AND CAST(b.ScheduledDate AS date) = @SelectedDate
+              AND ba.Status IN ('Assigned', 'Started', 'In Progress');";
+
+                using (var command = new SqlCommand(jobsSql, connection))
+                {
+                    command.Parameters.AddWithValue("@ProviderID", provider.ProviderID);
+                    command.Parameters.Add("@SelectedDate", SqlDbType.Date).Value =
+                        selectedDate;
+
+                    provider.AssignedJobs = Convert.ToInt32(
+                        await command.ExecuteScalarAsync());
+                }
+
+                // Get occupied one-hour slots for this provider and date.
+                const string bookedSql = @"
+            SELECT DISTINCT CAST(b.ScheduledTime AS time)
+            FROM BookingAssignment ba
+            INNER JOIN BookingService bs
+                ON ba.BookingServiceID = bs.BookingServiceID
+            INNER JOIN Booking b
+                ON bs.BookingID = b.BookingID
+            WHERE ba.ProviderID = @ProviderID
+              AND CAST(b.ScheduledDate AS date) = @SelectedDate
+              AND ba.Status IN ('Assigned', 'Started', 'In Progress');";
+
+                var bookedTimes = new HashSet<TimeSpan>();
+
+                using (var command = new SqlCommand(bookedSql, connection))
+                {
+                    command.Parameters.AddWithValue("@ProviderID", provider.ProviderID);
+                    command.Parameters.Add("@SelectedDate", SqlDbType.Date).Value =
+                        selectedDate;
+
+                    using var reader = await command.ExecuteReaderAsync();
+
+                    while (await reader.ReadAsync())
+                    {
+                        bookedTimes.Add(reader.GetTimeSpan(0));
+                    }
+                }
+
+                // Count available one-hour slots, excluding lunch.
+                int availableSlots = 0;
+
+                var workingSlots = new[]
+                {
+            TimeSpan.FromHours(7),
+            TimeSpan.FromHours(8),
+            TimeSpan.FromHours(9),
+            TimeSpan.FromHours(10),
+            TimeSpan.FromHours(12),
+            TimeSpan.FromHours(13),
+            TimeSpan.FromHours(14),
+            TimeSpan.FromHours(15),
+            TimeSpan.FromHours(16)
+        };
+
+                foreach (var slot in workingSlots)
+                {
+                    if (slot >= startTime &&
+                        slot.Add(TimeSpan.FromHours(1)) <= endTime &&
+                        !bookedTimes.Contains(slot))
+                    {
+                        availableSlots++;
+                    }
+                }
+
+                bool isWorkingDay = dayOfWeek >= 1 && dayOfWeek <= 5;
+
+                provider.RemainingAvailableHours = availableSlots;
+                provider.TotalWorkingSlots = 9;
+                provider.IsOnApprovedLeave = onApprovedLeave;
+                provider.SelectedDate = selectedDate;
+                provider.IsAvailable =
+                    isWorkingDay &&
+                    hasSchedule &&
+                    scheduleEnabled &&
+                    !onApprovedLeave &&
+                    availableSlots > 0;
+
+                provider.AvailabilityStatus = provider.IsAvailable
+                    ? "Available"
+                    : "Unavailable";
+
+                                provider.AvailabilityReason = onApprovedLeave
+                                    ? "Approved Leave"
+                                    : !isWorkingDay
+                                        ? "Non-working Day"
+                                        : !hasSchedule
+                                            ? "No Working Schedule"
+                                            : !scheduleEnabled
+                                                ? "Schedule Disabled"
+                                                : availableSlots == 0
+                                                    ? "Fully Booked"
+                                                    : string.Empty;
             }
 
             return View(result);
+        }
 
-           
+
+        public async Task<IActionResult> DailySchedule(int providerId, DateTime? date)
+        {
+            if (providerId <= 0)
+                return NotFound();
+
+            DateTime selectedDate = (date ?? DateTime.Today).Date;
+
+            var model = new ProviderDailyScheduleViewModel
+            {
+                ProviderID = providerId,
+                SelectedDate = selectedDate
+            };
+
+            using var connection = _factory.CreateConnection();
+            await connection.OpenAsync();
+
+            // 1. Get provider name
+            const string providerSql = @"
+        SELECT u.FullName
+        FROM Provider p
+        INNER JOIN [Users] u ON p.UserID = u.UserID
+        WHERE p.ProviderID = @ProviderID
+          AND u.IsActive = 1;";
+
+            using (var command = new SqlCommand(providerSql, connection))
+            {
+                command.Parameters.AddWithValue("@ProviderID", providerId);
+
+                var providerName = await command.ExecuteScalarAsync();
+
+                if (providerName == null || providerName == DBNull.Value)
+                    return NotFound();
+
+                model.ProviderName = providerName.ToString()!;
+            }
+
+            // 2. Check approved leave
+            const string leaveSql = @"
+        SELECT COUNT(1)
+        FROM ProviderLeaveRequest
+        WHERE ProviderID = @ProviderID
+          AND Status = 'Approved'
+          AND @SelectedDate BETWEEN
+              CAST(StartDate AS date) AND CAST(EndDate AS date);";
+
+            using (var command = new SqlCommand(leaveSql, connection))
+            {
+                command.Parameters.AddWithValue("@ProviderID", providerId);
+                command.Parameters.Add("@SelectedDate",
+                    System.Data.SqlDbType.Date).Value = selectedDate;
+
+                model.IsOnApprovedLeave =
+                    Convert.ToInt32(await command.ExecuteScalarAsync()) > 0;
+            }
+
+            // 3. Get the provider's working schedule for this weekday
+            int dayOfWeek = selectedDate.DayOfWeek == DayOfWeek.Sunday
+                ? 7
+                : (int)selectedDate.DayOfWeek;
+
+            TimeSpan startTime = TimeSpan.FromHours(7);
+            TimeSpan endTime = TimeSpan.FromHours(17);
+            bool hasSchedule = false;
+            bool scheduleEnabled = false;
+
+            const string scheduleSql = @"
+        SELECT TOP 1 StartTime, EndTime, IsAvailable
+        FROM ProviderAvailability
+        WHERE ProviderID = @ProviderID
+          AND DayOfWeek = @DayOfWeek;";
+
+            using (var command = new SqlCommand(scheduleSql, connection))
+            {
+                command.Parameters.AddWithValue("@ProviderID", providerId);
+                command.Parameters.AddWithValue("@DayOfWeek", dayOfWeek);
+
+                using var reader = await command.ExecuteReaderAsync();
+
+                if (await reader.ReadAsync())
+                {
+                    hasSchedule = true;
+                    startTime = reader.GetTimeSpan(0);
+                    endTime = reader.GetTimeSpan(1);
+                    scheduleEnabled = reader.GetBoolean(2);
+                }
+            }
+
+            // 4. Load booked start times
+            var bookedTimes = new HashSet<TimeSpan>();
+
+            const string bookedSql = @"
+        SELECT DISTINCT CAST(b.ScheduledTime AS time)
+        FROM BookingAssignment ba
+        INNER JOIN BookingService bs
+            ON ba.BookingServiceID = bs.BookingServiceID
+        INNER JOIN Booking b
+            ON bs.BookingID = b.BookingID
+        WHERE ba.ProviderID = @ProviderID
+          AND CAST(b.ScheduledDate AS date) = @SelectedDate
+          AND ba.Status IN ('Assigned', 'Started', 'In Progress');";
+
+            using (var command = new SqlCommand(bookedSql, connection))
+            {
+                command.Parameters.AddWithValue("@ProviderID", providerId);
+                command.Parameters.Add("@SelectedDate",
+                    System.Data.SqlDbType.Date).Value = selectedDate;
+
+                using var reader = await command.ExecuteReaderAsync();
+
+                while (await reader.ReadAsync())
+                {
+                    bookedTimes.Add(reader.GetTimeSpan(0));
+                }
+            }
+
+            // 5. Build the nine one-hour booking slots
+            var workingSlots = new[]
+            {
+        TimeSpan.FromHours(7),
+        TimeSpan.FromHours(8),
+        TimeSpan.FromHours(9),
+        TimeSpan.FromHours(10),
+        TimeSpan.FromHours(12),
+        TimeSpan.FromHours(13),
+        TimeSpan.FromHours(14),
+        TimeSpan.FromHours(15),
+        TimeSpan.FromHours(16)
+    };
+
+            foreach (var slot in workingSlots)
+            {
+                string status;
+
+                if (model.IsOnApprovedLeave)
+                {
+                    status = "Unavailable";
+                }
+                else if (dayOfWeek < 1 || dayOfWeek > 5 ||
+                         !hasSchedule || !scheduleEnabled ||
+                         slot < startTime ||
+                         slot.Add(TimeSpan.FromHours(1)) > endTime)
+                {
+                    status = "Unavailable";
+                }
+                else if (bookedTimes.Contains(slot))
+                {
+                    status = "Booked";
+                }
+                else
+                {
+                    status = "Available";
+                }
+
+                model.Slots.Add(new ProviderDailySlotViewModel
+                {
+                    StartTime = slot,
+                    EndTime = slot.Add(TimeSpan.FromHours(1)),
+                    Status = status
+                });
+            }
+
+            // 6. Insert lunch break
+            model.Slots.Insert(4, new ProviderDailySlotViewModel
+            {
+                StartTime = TimeSpan.FromHours(11),
+                EndTime = TimeSpan.FromHours(12),
+                Status = "Lunch Break"
+            });
+
+            return View(model);
         }
 
 

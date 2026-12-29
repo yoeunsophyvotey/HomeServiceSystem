@@ -963,6 +963,26 @@
             }
         }
 
+    .provider-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    .provider-item {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        color: #344054;
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+        .provider-item i {
+            color: #5c6ac4;
+            font-size: 11px;
+        }
+
     </style>
   
 
@@ -1144,11 +1164,23 @@
                 var serviceName = bookingService.Service?.ServiceName ?? "Unknown Service";
                 var categoryName = bookingService.Service?.Category?.CategoryName ?? "Uncategorized";
 
-                var assignment = bookingService.BookingAssignments
-                    .OrderByDescending(a => a.AssignedAt)
-                    .FirstOrDefault();
+                                var assignments = bookingService.BookingAssignments
+                    .Where(a => a.Provider?.User != null)
+                    .ToList();
 
-                var providerName = assignment?.Provider?.User?.FullName ?? "-";
+                                var providerNames = assignments
+                                    .Select(a => a.Provider!.User!.FullName)
+                                    .Distinct()
+                                    .ToList();
+
+                                var providerName = providerNames.Any()
+                                    ? string.Join(", ", providerNames)
+                                    : "-";
+
+                                var assignment = assignments
+                                    .OrderByDescending(a => a.AssignedAt)
+                                    .ThenByDescending(a => a.AssignmentID)
+                                    .FirstOrDefault();
 
                 var status = assignment?.Status ?? booking.Status ?? "Pending";
 
@@ -1200,9 +1232,24 @@
                         </div>
                     </td>
 
-                    <td>
-                        <span class="provider-name">@providerName</span>
-                    </td>
+                                    <td>
+                                        @if (providerNames.Any())
+                                        {
+                                            <div class="provider-list">
+                                                @foreach (var name in providerNames)
+                                                {
+                                                    <div class="provider-item">
+                                                        <i class="fa-solid fa-user-check"></i>
+                                                        <span>@name</span>
+                                                    </div>
+                                                }
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span class="provider-name">-</span>
+                                        }
+                                    </td>
 
                     <td>
                         <div class="date-text">@bookingDateText</div>

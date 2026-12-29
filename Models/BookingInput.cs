@@ -17,7 +17,7 @@ namespace HomeService.Frontend.Models
 
         public DateTime Date { get; set; }
 
-        public string Time { get; set; } = "09:00 AM";
+        public string Time { get; set; } = "07:00 AM";
 
         public string? Instructions { get; set; }
     }

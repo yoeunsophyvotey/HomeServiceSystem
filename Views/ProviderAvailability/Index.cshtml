@@ -7,6 +7,8 @@
     var availabilities = Model?.ToList()
     ?? new List<HomeServiceBooking.Models.ProviderAvailabilityViewModel>();
 
+    var selectedDate = ViewBag.SelectedDate as string
+    ?? DateTime.Today.ToString("yyyy-MM-dd");
    
 }
 
@@ -653,6 +655,52 @@
                 #deleteModalBody a:hover {
                     background: #f3f4f6;
                 }
+
+        /* Daily availability display */
+        .availability-info {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 175px;
+            background: transparent !important;
+    padding: 0;
+    border-radius: 0;
+        }
+
+            .availability-info i {
+                font-size: 16px;
+                color: #78b482;
+            }
+
+            .availability-info.available .availability-time {
+                color: #66966d;
+                font-weight: 700;
+            }
+
+            .availability-info.unavailable i {
+                color: #dc2626;
+            }
+
+            .availability-info.unavailable .availability-time {
+                color: #dc2626;
+                font-weight: 700;
+            }
+
+        .availability-details {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .availability-time {
+            font-size: 12px;
+            white-space: nowrap;
+        }
+
+        .availability-hours {
+            font-size: 11px;
+            color: #777;
+        }
     </style>
     <link rel="stylesheet" href="~/css/sidebar.css" asp-append-version="true" />
 </head>
@@ -673,14 +721,26 @@
 
             <!-- PAGE HEADING -->
             <div class="page-heading">
-
                 <div>
                     <h1>Provider Availability</h1>
-                    <p>View and manage provider working schedules.</p>
+                    <p>Check provider availability and assigned jobs for a selected date.</p>
                 </div>
 
-              
+                <form method="get" asp-controller="ProviderAvailability" asp-action="Index"
+                      style="display:flex; align-items:center; gap:10px;">
 
+                    <label for="datePicker" style="font-size:13px; font-weight:600;">
+                        Select Date:
+                    </label>
+
+                    <input type="date"
+                           id="datePicker"
+                           name="date"
+                           value="@selectedDate"
+                           onchange="this.form.submit()"
+                           style="padding:11px 14px; border:1px solid #ddd;
+                    border-radius:8px; color:#192440;" />
+                </form>
             </div>
 
             <!-- SUMMARY CARDS -->
@@ -709,7 +769,7 @@
                             <i class="fa-solid fa-circle-check"></i>
                         </div>
 
-                        <h4>Available Schedules</h4>
+                        <h4>     Schedules</h4>
                     </div>
 
                     <h2>@availabilities.Count(a => a.IsAvailable)</h2>
@@ -740,9 +800,8 @@
             <section class="table-section">
 
                 <div class="section-heading">
-                    <h2>Provider Working Schedules</h2>
+                    <h2>Provider Availability</h2>
                 </div>
-
 
                 @if (availabilities.Any())
                 {
@@ -752,11 +811,9 @@
                                 <tr>
                                     <th>PROVIDER</th>
                                     <th>CATEGORY</th>
-                                    <th>DAY</th>
-                                    <th>WORKING HOURS</th>
+                                    <th>AVAILABLE (SELECTED DATE)</th>
                                     <th>STATUS</th>
                                     <th>ASSIGNED JOBS</th>
-                                    <th>ACTIONS</th>
                                 </tr>
                             </thead>
 
@@ -775,72 +832,51 @@
                                         </td>
 
                                         <td>
-                                            <div class="day-list">
-                                                @{
-                                                    var workingDays = (item.WorkingDays ?? "")
-                                                    .Split(',', StringSplitOptions.RemoveEmptyEntries)
-                                                    .Select(d => d.Trim())
-                                                    .ToList();
-
-                                                    var dayNames = new[]
-                                                    {
-                                        "Monday", "Tuesday", "Wednesday",
-                                        "Thursday", "Friday"
-                                        };
-                                                }
-
-                                                @foreach (var day in dayNames)
-                                                {
-                                                    if (workingDays.Contains(day))
-                                                    {
-                                                        <span class="day-chip working-day">
-                                                            <i class="fa-solid fa-check"></i>
-                                                            @day
-                                                        </span>
-                                                    }
-                                                }
-
-                                                @{
-                                                    var leaveDates = item.ApprovedLeaveDates
-                                                    .Where(d => workingDays.Contains(d.DayOfWeek == DayOfWeek.Sunday
-                                                    ? "Sunday"
-                                                    : d.DayOfWeek.ToString()))
-                                                    .OrderBy(d => d)
-                                                    .ToList();
-                                                }
-
-                                                @if (leaveDates.Any())
-                                                {
-                                                    <div class="leave-heading">
-                                                        <i class="fa-solid fa-calendar-xmark"></i>
-                                                        APPROVED LEAVE
-                                                    </div>
-
-                                                    @foreach (var date in leaveDates)
-                                                    {
-                                                        <span class="day-chip leave-day">
-                                                            <i class="fa-solid fa-xmark"></i>
-                                                            @date.ToString("ddd, dd MMM yyyy")
-                                                        </span>
-                                                    }
-                                                }
-                                            </div>
-                                        </td>
-
-                                        <td>
-                                            @DateTime.Today.Add(item.StartTime).ToString("hh:mm tt")
-                                            -
-                                            @DateTime.Today.Add(item.EndTime).ToString("hh:mm tt")
-                                        </td>
-
-                                        <td>
-                                            @if (item.AvailabilityStatus == "On Leave")
+                                            @if (item.IsAvailable)
                                             {
-                                                <span class="status-badge unavailable">
-                                                    On Leave
-                                                </span>
+                                                <a asp-controller="ProviderAvailability"
+                                                   asp-action="DailySchedule"
+                                                   asp-route-providerId="@item.ProviderID"
+                                                   asp-route-date="@selectedDate"
+                                                   class="availability-info available"
+                                                   style="text-decoration:none; cursor:pointer;">
+
+                                                    <i class="fa-solid fa-clock"></i>
+
+                                                    <div class="availability-details">
+                                                        <span class="availability-time">
+                                                            @DateTime.Today.Add(item.StartTime).ToString("hh:mm tt")
+                                                            -
+                                                            @DateTime.Today.Add(item.EndTime).ToString("hh:mm tt")
+                                                        </span>
+
+                                                        <span class="availability-hours">
+                                                            @item.RemainingAvailableHours hours available
+                                                            <small style="color:#888;"> · View schedule</small>
+                                                        </span>
+                                                    </div>
+                                                </a>
                                             }
-                                            else if (item.AvailabilityStatus == "Available")
+                                            else
+                                            {
+                                                <div class="availability-info unavailable">
+                                                    <i class="fa-solid fa-clock"></i>
+
+                                                    <div class="availability-details">
+                                                        <span class="availability-time">
+                                                            Unavailable
+                                                        </span>
+
+                                                        <span class="availability-hours">
+                                                            @item.AvailabilityReason
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            }
+                                        </td>
+
+                                        <td>
+                                            @if (item.IsAvailable)
                                             {
                                                 <span class="status-badge available">
                                                     Available
@@ -859,20 +895,8 @@
                                                 @item.AssignedJobs
                                             </span>
                                         </td>
-
-                                        <td>
-                                            <button type="button"
-                                                    class="action-btn edit-btn"
-                                                    onclick="openEditModal(@item.ProviderID)">
-                                                <i class="fa-solid fa-pen"></i>
-                                                Edit
-                                            </button>
-                                        </td>
                                     </tr>
                                 }
-
-
-
                             </tbody>
                         </table>
                     </div>
@@ -881,13 +905,13 @@
                 {
                     <div class="empty-state">
                         <i class="fa-regular fa-calendar-xmark"></i>
-                        <strong>No Availability Schedules Today</strong>
-                        <p>Provider working schedules will appear here.</p>
+                        <strong>No Providers Found</strong>
+                        <p>Provider availability will appear here.</p>
                     </div>
                 }
 
-
             </section>
+
 
         </div>
 

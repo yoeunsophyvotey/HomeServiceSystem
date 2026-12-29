@@ -2,17 +2,30 @@
     ViewData["Title"] = "Settings";
     Layout = null;
 
+    var isProvider = User.IsInRole("Provider");
     var isManager = User.IsInRole("Manager");
-    var dashboardUrl = isManager ? "/Manager/Index" : "/Dashboard/Index";
-    var profileUrl = "/Dashboard/Profile";
-    var settingsUrl = "/Dashboard/Settings";
+
+    var dashboardUrl = isProvider
+        ? "/ProviderDashboard/Index"
+        : (isManager ? "/Manager/Index" : "/Dashboard/Index");
+
+    var profileUrl = isProvider
+        ? "/ProviderDashboard/Profile"
+        : "/Dashboard/Profile";
+
+    var settingsUrl = isProvider
+        ? "/ProviderDashboard/Settings"
+        : "/Dashboard/Settings";
+
     var displayName = User.Identity?.Name;
+
     if (string.IsNullOrWhiteSpace(displayName))
     {
-        displayName = isManager ? "Manager" : "Admin";
+        displayName = isProvider
+            ? "Provider"
+            : (isManager ? "Manager" : "Admin");
     }
 }
-
 <!DOCTYPE html>
 <html lang="en">
 <head>

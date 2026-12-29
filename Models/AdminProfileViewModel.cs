@@ -18,5 +18,7 @@ namespace HomeServiceBooking.Models
         public bool IsActive { get; set; }
 
         public DateTime CreatedAt { get; set; }
+
+        public string? ProfileImage { get; set; }
     }
 }

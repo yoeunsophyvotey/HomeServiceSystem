@@ -214,7 +214,8 @@ namespace HomeServiceBooking.Controllers
             const string teamSql = @"
                 SELECT
                     p.ProviderID,
-                    u.FullName
+                    u.FullName,
+                    u.ProfileImage
                 FROM BookingAssignment ba
                 INNER JOIN Provider p
                     ON ba.ProviderID = p.ProviderID
@@ -241,7 +242,12 @@ namespace HomeServiceBooking.Controllers
                     {
                         ProviderID = Convert.ToInt32(reader["ProviderID"]),
                         FullName = reader["FullName"]?.ToString() ?? "",
-                        IsCurrentProvider =
+
+                        ProfileImage = reader["ProfileImage"] == DBNull.Value
+                            ? null
+                            : reader["ProfileImage"].ToString(),
+
+                            IsCurrentProvider =
                             Convert.ToInt32(reader["ProviderID"]) == providerId
                     });
                 }

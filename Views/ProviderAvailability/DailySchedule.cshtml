@@ -1,0 +1,261 @@
+﻿@model HomeServiceBooking.Models.ProviderDailyScheduleViewModel
+
+@{
+    Layout = null;
+    ViewData["Title"] = "Daily Provider Schedule";
+}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Daily Provider Schedule - HomeService</title>
+
+    <link rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+
+    <link rel="stylesheet"
+          href="~/css/sidebar.css"
+          asp-append-version="true" />
+
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            margin: 0;
+            background: #f4f5f9;
+            color: #192440;
+        }
+
+        .main-content {
+            margin-left: 250px;
+            min-height: 100vh;
+        }
+
+        .content {
+            padding: 30px 35px;
+        }
+
+        .page-heading {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+
+            .page-heading h1 {
+                margin: 0 0 7px;
+                font-size: 25px;
+            }
+
+            .page-heading p {
+                color: #888;
+                margin: 0;
+            }
+
+        .back-link {
+            color: #b18a35;
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        .schedule-card {
+            background: white;
+            border: 1px solid #eee;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+
+        .schedule-header {
+            padding: 20px 24px;
+            border-bottom: 1px solid #eee;
+        }
+
+            .schedule-header h2 {
+                margin: 0 0 7px;
+                font-size: 19px;
+            }
+
+            .schedule-header p {
+                margin: 0;
+                color: #888;
+                font-size: 13px;
+            }
+
+        .slot-list {
+            padding: 0 24px;
+        }
+
+        .slot-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 15px;
+            padding: 17px 5px;
+            border-bottom: 1px solid #eee;
+        }
+
+            .slot-row:last-child {
+                border-bottom: none;
+            }
+
+        .slot-time {
+            display: flex;
+            align-items: center;
+            gap: 13px;
+            font-weight: 600;
+        }
+
+            .slot-time i {
+                color: #b99a4b;
+                width: 20px;
+            }
+
+        .slot-status {
+            padding: 7px 13px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .slot-available {
+            color: #278b5b;
+            background: #e6f6ed;
+        }
+
+        .slot-booked {
+            color: #c47b22;
+            background: #fff3df;
+        }
+
+        .slot-unavailable {
+            color: #d64545;
+            background: #fdeaea;
+        }
+
+        .slot-lunch {
+            color: #777;
+            background: #f0f0f0;
+        }
+
+        .leave-notice {
+            margin: 20px 24px 0;
+            padding: 13px 15px;
+            border-radius: 8px;
+            color: #c43d3d;
+            background: #fdeaea;
+            font-size: 13px;
+        }
+
+        @@media (max-width: 768px) {
+            .main-content {
+                margin-left: 0;
+            }
+
+            .content {
+                padding: 20px 15px;
+            }
+
+            .page-heading {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <partial name="_Sidebar" />
+
+    <main class="main-content">
+        <partial name="_Navbar" />
+
+        <div class="content">
+
+            <div class="page-heading">
+                <div>
+                    <h1>Daily Provider Schedule</h1>
+                    <p>
+                        @Model.ProviderName
+                        ·
+                        @Model.SelectedDate.ToString("dddd, dd MMMM yyyy")
+                    </p>
+                </div>
+
+                <a asp-controller="ProviderAvailability"
+                   asp-action="Index"
+                   asp-route-date="@Model.SelectedDate.ToString("yyyy-MM-dd")"
+                   class="back-link">
+                    <i class="fa-solid fa-arrow-left"></i>
+                    Back to Availability
+                </a>
+            </div>
+
+            <div class="schedule-card">
+
+                <div class="schedule-header">
+                    <h2>@Model.ProviderName's Working Hours</h2>
+                    <p>Daily booking slots from 07:00 AM to 05:00 PM</p>
+                </div>
+
+                @if (Model.IsOnApprovedLeave)
+                {
+                    <div class="leave-notice">
+                        <i class="fa-solid fa-circle-exclamation"></i>
+                        This provider has approved leave on this date.
+                        No bookings can be assigned.
+                    </div>
+                }
+
+                <div class="slot-list">
+
+                    @foreach (var slot in Model.Slots)
+                    {
+                        string statusClass = slot.Status switch
+                        {
+                            "Available" => "slot-available",
+                            "Booked" => "slot-booked",
+                            "Lunch Break" => "slot-lunch",
+                            _ => "slot-unavailable"
+                        };
+
+                        string icon = slot.Status switch
+                        {
+                            "Available" => "fa-circle-check",
+                            "Booked" => "fa-calendar-check",
+                            "Lunch Break" => "fa-utensils",
+                            _ => "fa-circle-xmark"
+                        };
+
+                        <div class="slot-row">
+
+                            <div class="slot-time">
+                                <i class="fa-solid @icon"></i>
+
+                                <span>
+                                    @DateTime.Today.Add(slot.StartTime).ToString("hh:mm tt")
+                                    -
+                                    @DateTime.Today.Add(slot.EndTime).ToString("hh:mm tt")
+                                </span>
+                            </div>
+
+                            <span class="slot-status @statusClass">
+                                @slot.Status
+                            </span>
+
+                        </div>
+                    }
+
+                </div>
+            </div>
+
+        </div>
+    </main>
+</body>
+</html>

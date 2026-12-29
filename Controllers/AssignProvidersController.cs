@@ -4,6 +4,9 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using HomeServiceBooking.Data;
 using HomeServiceBooking.Models;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace HomeServiceBooking.Controllers
 {
@@ -400,6 +403,172 @@ namespace HomeServiceBooking.Controllers
                 }
             }
 
+
+            // 4. Get providers who are actually available for each booking service.
+            var eligibleProvidersByBooking = new Dictionary<int, List<Provider>>();
+
+            foreach (var bookingService in bookingServices)
+            {
+                var eligibleProviders = new List<Provider>();
+
+                if (bookingService.Booking == null ||
+                    bookingService.Service == null)
+                {
+                    eligibleProvidersByBooking[bookingService.BookingServiceID] =
+                        eligibleProviders;
+                    continue;
+                }
+
+                int categoryId = bookingService.Service.CategoryID;
+                DateTime scheduledDate = bookingService.Booking.ScheduledDate.Date;
+                TimeSpan scheduledTime = bookingService.Booking.ScheduledTime;
+                TimeSpan slotEnd = scheduledTime.Add(TimeSpan.FromHours(1));
+
+                // ProviderAvailability uses 1=Monday through 5=Friday.
+                int dayOfWeek = ((int)scheduledDate.DayOfWeek + 6) % 7 + 1;
+
+                // Only Monday-Friday, within 7 AM-5 PM, excluding lunch.
+                if (dayOfWeek < 1 || dayOfWeek > 5 ||
+                    scheduledTime < TimeSpan.FromHours(7) ||
+                    slotEnd > TimeSpan.FromHours(17) ||
+                    (scheduledTime < TimeSpan.FromHours(12) &&
+                     slotEnd > TimeSpan.FromHours(11)))
+                {
+                    eligibleProvidersByBooking[bookingService.BookingServiceID] =
+                        eligibleProviders;
+                    continue;
+                }
+
+                const string availableProviderSql = @"
+        SELECT DISTINCT
+            p.ProviderID,
+            p.UserID,
+            p.Description,
+            p.Status,
+            u.FullName,
+            u.Email,
+            u.Phone,
+            u.Role,
+            u.IsActive,
+            u.CreatedAt
+        FROM ProviderSkills ps
+        INNER JOIN Provider p
+            ON p.ProviderID = ps.ProviderID
+        INNER JOIN [Users] u
+            ON u.UserID = p.UserID
+        INNER JOIN ProviderAvailability pa
+            ON pa.ProviderID = p.ProviderID
+        WHERE ps.CategoryID = @CategoryID
+          AND p.Status = 'Available'
+          AND u.IsActive = 1
+          AND pa.DayOfWeek = @DayOfWeek
+          AND pa.IsAvailable = 1
+          AND pa.StartTime <= @ScheduledTime
+          AND pa.EndTime >= @SlotEnd
+
+          AND NOT EXISTS (
+              SELECT 1
+              FROM ProviderLeaveRequest pl
+              WHERE pl.ProviderID = p.ProviderID
+                AND pl.Status = 'Approved'
+                AND @ScheduledDate BETWEEN pl.StartDate AND pl.EndDate
+          )
+
+          AND NOT EXISTS (
+              SELECT 1
+              FROM BookingAssignment ba
+              INNER JOIN BookingService otherBs
+                  ON otherBs.BookingServiceID = ba.BookingServiceID
+              INNER JOIN Booking otherB
+                  ON otherB.BookingID = otherBs.BookingID
+              WHERE ba.ProviderID = p.ProviderID
+                AND ba.BookingServiceID <> @BookingServiceID
+                AND CAST(otherB.ScheduledDate AS date) = @ScheduledDate
+                AND otherB.ScheduledTime = @ScheduledTime
+                AND ba.Status IN ('Assigned', 'Started', 'In Progress')
+          )
+        ORDER BY u.FullName;";
+
+                using (var command = new SqlCommand(availableProviderSql, connection))
+                {
+                    command.Parameters.Add("@CategoryID",
+                        System.Data.SqlDbType.Int).Value = categoryId;
+
+                    command.Parameters.Add("@DayOfWeek",
+                        System.Data.SqlDbType.TinyInt).Value = dayOfWeek;
+
+                    command.Parameters.Add("@ScheduledDate",
+                        System.Data.SqlDbType.Date).Value = scheduledDate;
+
+                    command.Parameters.Add("@ScheduledTime",
+                        System.Data.SqlDbType.Time).Value = scheduledTime;
+
+                    command.Parameters.Add("@SlotEnd",
+                        System.Data.SqlDbType.Time).Value = slotEnd;
+
+                    command.Parameters.Add("@BookingServiceID",
+                        System.Data.SqlDbType.Int).Value =
+                        bookingService.BookingServiceID;
+
+                    using (var reader = await command.ExecuteReaderAsync())
+                    {
+                        while (await reader.ReadAsync())
+                        {
+                            eligibleProviders.Add(new Provider
+                            {
+                                ProviderID = reader.GetInt32(
+                                    reader.GetOrdinal("ProviderID")),
+
+                                UserID = reader.GetInt32(
+                                    reader.GetOrdinal("UserID")),
+
+                                Description = reader.IsDBNull(
+                                    reader.GetOrdinal("Description"))
+                                    ? null
+                                    : reader.GetString(
+                                        reader.GetOrdinal("Description")),
+
+                                Status = reader.GetString(
+                                    reader.GetOrdinal("Status")),
+
+                                User = new User
+                                {
+                                    UserID = reader.GetInt32(
+                                        reader.GetOrdinal("UserID")),
+
+                                    FullName = reader.GetString(
+                                        reader.GetOrdinal("FullName")),
+
+                                    Email = reader.GetString(
+                                        reader.GetOrdinal("Email")),
+
+                                    Phone = reader.IsDBNull(
+                                        reader.GetOrdinal("Phone"))
+                                        ? null
+                                        : reader.GetString(
+                                            reader.GetOrdinal("Phone")),
+
+                                    Role = reader.GetString(
+                                        reader.GetOrdinal("Role")),
+
+                                    IsActive = reader.GetBoolean(
+                                        reader.GetOrdinal("IsActive")),
+
+                                    CreatedAt = reader.GetDateTime(
+                                        reader.GetOrdinal("CreatedAt"))
+                                }
+                            });
+                        }
+                    }
+                }
+
+                eligibleProvidersByBooking[bookingService.BookingServiceID] =
+                    eligibleProviders;
+            }
+
+            ViewBag.EligibleProvidersByBooking = eligibleProvidersByBooking;
+
+
             ViewBag.EligibleProvidersByCategory = eligibleProvidersByCategory;
             ViewBag.AvailableProviderCount = eligibleProvidersByCategory.Values
                 .SelectMany(list => list)
@@ -410,13 +579,13 @@ namespace HomeServiceBooking.Controllers
             return View(bookingServices);
         }
 
-        // Add one or more eligible providers to a booking service.
-        // Existing assignments are preserved; duplicate pairs are skipped by the database constraint.
+        // Add eligible providers only when they are free for the booking date and time.
         [HttpPost]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Assign(int bookingServiceID, List<int> providerIDs)
         {
-            providerIDs = providerIDs?.Where(id => id > 0).Distinct().ToList() ?? new List<int>();
+            providerIDs = providerIDs?.Where(id => id > 0).Distinct().ToList()
+                ?? new List<int>();
 
             if (providerIDs.Count == 0)
             {
@@ -430,30 +599,67 @@ namespace HomeServiceBooking.Controllers
 
             try
             {
-                // Find the category belonging to this booking service.
-                int categoryId;
-                string categorySql = @"
-                    SELECT s.CategoryID
+                // Get the service category and the exact date/time requested by the customer.
+                const string bookingSql = @"
+                    SELECT s.CategoryID, b.ScheduledDate, b.ScheduledTime
                     FROM BookingService bs
                     INNER JOIN [Service] s ON s.ServiceID = bs.ServiceID
-                    WHERE bs.BookingServiceID = @BookingServiceID";
+                    INNER JOIN Booking b ON b.BookingID = bs.BookingID
+                    WHERE bs.BookingServiceID = @BookingServiceID;";
 
-                using (var command = new SqlCommand(categorySql, connection, transaction))
+                int categoryId;
+                DateTime scheduledDate;
+                TimeSpan scheduledTime;
+
+                using (var command = new SqlCommand(bookingSql, connection, transaction))
                 {
-                    command.Parameters.AddWithValue("@BookingServiceID", bookingServiceID);
-                    object? result = await command.ExecuteScalarAsync();
-                    if (result == null || result == DBNull.Value)
+                    command.Parameters.Add("@BookingServiceID", System.Data.SqlDbType.Int)
+                        .Value = bookingServiceID;
+
+                    using var reader = await command.ExecuteReaderAsync();
+                    if (!await reader.ReadAsync())
                     {
                         await transaction.RollbackAsync();
                         return NotFound();
                     }
-                    categoryId = Convert.ToInt32(result);
+
+                    categoryId = reader.GetInt32(reader.GetOrdinal("CategoryID"));
+                    scheduledDate = reader.GetDateTime(reader.GetOrdinal("ScheduledDate")).Date;
+                    scheduledTime = reader.GetTimeSpan(reader.GetOrdinal("ScheduledTime"));
                 }
 
-                // Verify every selected provider is Available and has this service category skill.
+                // Work is booked in one-hour slots: 07:00-11:00 and 12:00-17:00.
+                // Reject non-hour start times, lunch time, and times outside working hours.
+                var validSlots = new HashSet<TimeSpan>
+                {
+                    new TimeSpan(7, 0, 0), new TimeSpan(8, 0, 0),
+                    new TimeSpan(9, 0, 0), new TimeSpan(10, 0, 0),
+                    new TimeSpan(12, 0, 0), new TimeSpan(13, 0, 0),
+                    new TimeSpan(14, 0, 0), new TimeSpan(15, 0, 0),
+                    new TimeSpan(16, 0, 0)
+                };
+
+                if (!validSlots.Contains(scheduledTime))
+                {
+                    await transaction.RollbackAsync();
+                    TempData["Error"] =
+                        "This booking time is outside working hours or during the 11:00 AM–12:00 PM lunch break.";
+                    return RedirectToAction(nameof(Index));
+                }
+
+                // ProviderAvailability uses 1=Monday through 5=Friday.
+                int dayOfWeek = ((int)scheduledDate.DayOfWeek + 6) % 7 + 1;
+                if (dayOfWeek < 1 || dayOfWeek > 5)
+                {
+                    await transaction.RollbackAsync();
+                    TempData["Error"] = "Providers can only be assigned Monday through Friday.";
+                    return RedirectToAction(nameof(Index));
+                }
+
                 foreach (int providerId in providerIDs)
                 {
-                    string eligibilitySql = @"
+                    // Keep the category/skill restriction and active-provider check.
+                    const string eligibilitySql = @"
                         SELECT COUNT(1)
                         FROM Provider p
                         INNER JOIN ProviderSkills ps ON ps.ProviderID = p.ProviderID
@@ -461,22 +667,106 @@ namespace HomeServiceBooking.Controllers
                         WHERE p.ProviderID = @ProviderID
                           AND p.Status = 'Available'
                           AND u.IsActive = 1
-                          AND ps.CategoryID = @CategoryID";
+                          AND ps.CategoryID = @CategoryID;";
 
-                    using var eligibilityCommand = new SqlCommand(eligibilitySql, connection, transaction);
-                    eligibilityCommand.Parameters.AddWithValue("@ProviderID", providerId);
-                    eligibilityCommand.Parameters.AddWithValue("@CategoryID", categoryId);
-
-                    int eligible = Convert.ToInt32(await eligibilityCommand.ExecuteScalarAsync());
-                    if (eligible == 0)
+                    using (var command = new SqlCommand(eligibilitySql, connection, transaction))
                     {
-                        await transaction.RollbackAsync();
-                        TempData["Error"] = "One or more selected providers are unavailable or do not have the required category skill.";
-                        return RedirectToAction(nameof(Index));
+                        command.Parameters.Add("@ProviderID", System.Data.SqlDbType.Int).Value = providerId;
+                        command.Parameters.Add("@CategoryID", System.Data.SqlDbType.Int).Value = categoryId;
+
+                        int eligible = Convert.ToInt32(await command.ExecuteScalarAsync());
+                        if (eligible == 0)
+                        {
+                            await transaction.RollbackAsync();
+                            TempData["Error"] =
+                                "A selected provider is inactive, unavailable, or does not have the required service category skill.";
+                            return RedirectToAction(nameof(Index));
+                        }
+                    }
+
+                    // The provider must have an enabled weekly schedule covering the full one-hour slot.
+                    const string scheduleSql = @"
+                        SELECT COUNT(1)
+                        FROM ProviderAvailability
+                        WHERE ProviderID = @ProviderID
+                          AND DayOfWeek = @DayOfWeek
+                          AND IsAvailable = 1
+                          AND StartTime <= @ScheduledTime
+                          AND EndTime >= @SlotEnd;";
+
+                    using (var command = new SqlCommand(scheduleSql, connection, transaction))
+                    {
+                        command.Parameters.Add("@ProviderID", System.Data.SqlDbType.Int).Value = providerId;
+                        command.Parameters.Add("@DayOfWeek", System.Data.SqlDbType.TinyInt).Value = dayOfWeek;
+                        command.Parameters.Add("@ScheduledTime", System.Data.SqlDbType.Time).Value = scheduledTime;
+                        command.Parameters.Add("@SlotEnd", System.Data.SqlDbType.Time).Value = scheduledTime.Add(TimeSpan.FromHours(1));
+
+                        int scheduled = Convert.ToInt32(await command.ExecuteScalarAsync());
+                        if (scheduled == 0)
+                        {
+                            await transaction.RollbackAsync();
+                            TempData["Error"] =
+                                "A selected provider does not have working availability for this weekday and time.";
+                            return RedirectToAction(nameof(Index));
+                        }
+                    }
+
+                    // Approved leave blocks assignment. Pending or rejected leave does not.
+                    const string leaveSql = @"
+                        SELECT COUNT(1)
+                        FROM ProviderLeaveRequest
+                        WHERE ProviderID = @ProviderID
+                          AND Status = 'Approved'
+                          AND @ScheduledDate BETWEEN StartDate AND EndDate;";
+
+                    using (var command = new SqlCommand(leaveSql, connection, transaction))
+                    {
+                        command.Parameters.Add("@ProviderID", System.Data.SqlDbType.Int).Value = providerId;
+                        command.Parameters.Add("@ScheduledDate", System.Data.SqlDbType.Date).Value = scheduledDate;
+
+                        int onLeave = Convert.ToInt32(await command.ExecuteScalarAsync());
+                        if (onLeave > 0)
+                        {
+                            await transaction.RollbackAsync();
+                            TempData["Error"] = "A selected provider has approved leave on the booking date.";
+                            return RedirectToAction(nameof(Index));
+                        }
+                    }
+
+                    // Active assignments occupy the one-hour slot. Completed (Unpaid) does not.
+                    // Exclude this booking service so an already-assigned provider is not treated as a conflict.
+                    const string conflictSql = @"
+                        SELECT COUNT(1)
+                        FROM BookingAssignment ba
+                        INNER JOIN BookingService otherBs
+                            ON otherBs.BookingServiceID = ba.BookingServiceID
+                        INNER JOIN Booking otherB
+                            ON otherB.BookingID = otherBs.BookingID
+                        WHERE ba.ProviderID = @ProviderID
+                          AND ba.BookingServiceID <> @BookingServiceID
+                          AND CAST(otherB.ScheduledDate AS date) = @ScheduledDate
+                          AND otherB.ScheduledTime = @ScheduledTime
+                          AND ba.Status IN ('Assigned', 'Started', 'In Progress');";
+
+                    using (var command = new SqlCommand(conflictSql, connection, transaction))
+                    {
+                        command.Parameters.Add("@ProviderID", System.Data.SqlDbType.Int).Value = providerId;
+                        command.Parameters.Add("@BookingServiceID", System.Data.SqlDbType.Int).Value = bookingServiceID;
+                        command.Parameters.Add("@ScheduledDate", System.Data.SqlDbType.Date).Value = scheduledDate;
+                        command.Parameters.Add("@ScheduledTime", System.Data.SqlDbType.Time).Value = scheduledTime;
+
+                        int conflict = Convert.ToInt32(await command.ExecuteScalarAsync());
+                        if (conflict > 0)
+                        {
+                            await transaction.RollbackAsync();
+                            TempData["Error"] =
+                                "A selected provider already has another active booking at this date and time. Please choose another provider.";
+                            return RedirectToAction(nameof(Index));
+                        }
                     }
                 }
 
-                // Insert only missing provider assignments. Keep current team members and their progress.
+                // Insert only missing assignments. Existing assignments and their progress are preserved.
                 const string insertSql = @"
                     IF NOT EXISTS (
                         SELECT 1
@@ -495,8 +785,8 @@ namespace HomeServiceBooking.Controllers
                 foreach (int providerId in providerIDs)
                 {
                     using var insertCommand = new SqlCommand(insertSql, connection, transaction);
-                    insertCommand.Parameters.AddWithValue("@BookingServiceID", bookingServiceID);
-                    insertCommand.Parameters.AddWithValue("@ProviderID", providerId);
+                    insertCommand.Parameters.Add("@BookingServiceID", System.Data.SqlDbType.Int).Value = bookingServiceID;
+                    insertCommand.Parameters.Add("@ProviderID", System.Data.SqlDbType.Int).Value = providerId;
                     addedCount += await insertCommand.ExecuteNonQueryAsync();
                 }
 
@@ -513,5 +803,6 @@ namespace HomeServiceBooking.Controllers
                 throw;
             }
         }
+
     }
 }

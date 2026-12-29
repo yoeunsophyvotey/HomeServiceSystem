@@ -20,6 +20,7 @@ namespace HomeServiceBooking.Controllers
         }
 
         // GET: MyAvailability
+
         public async Task<IActionResult> Index()
         {
             var userIdValue = User.FindFirstValue(
@@ -33,13 +34,13 @@ namespace HomeServiceBooking.Controllers
             using var connection = _factory.CreateConnection();
             await connection.OpenAsync();
 
-            // Get logged-in provider
+            // 1. Get logged-in provider
             const string providerSql = @"
-                SELECT p.ProviderID, u.FullName
-                FROM Provider p
-                INNER JOIN [Users] u ON p.UserID = u.UserID
-                WHERE p.UserID = @UserID
-                  AND u.IsActive = 1;";
+        SELECT p.ProviderID, u.FullName
+        FROM Provider p
+        INNER JOIN [Users] u ON p.UserID = u.UserID
+        WHERE p.UserID = @UserID
+          AND u.IsActive = 1;";
 
             int providerId;
 
@@ -61,18 +62,19 @@ namespace HomeServiceBooking.Controllers
                     reader.GetOrdinal("FullName"));
             }
 
-            // Get schedule assigned by Manager
+            // 2. Load manager-configured weekly schedule
+            var weeklySchedule = new List<ProviderAvailabilityViewModel>();
+
             const string scheduleSql = @"
-                SELECT
-                    AvailabilityID,
-                    ProviderID,
-                    DayOfWeek,
-                    StartTime,
-                    EndTime,
-                    IsAvailable
-                FROM ProviderAvailability
-                WHERE ProviderID = @ProviderID
-                ORDER BY DayOfWeek, StartTime;";
+        SELECT
+            AvailabilityID,
+            DayOfWeek,
+            StartTime,
+            EndTime,
+            IsAvailable
+        FROM ProviderAvailability
+        WHERE ProviderID = @ProviderID
+        ORDER BY DayOfWeek, StartTime;";
 
             using (var command = new SqlCommand(
                 scheduleSql, (SqlConnection)connection))
@@ -84,7 +86,7 @@ namespace HomeServiceBooking.Controllers
 
                 while (await reader.ReadAsync())
                 {
-                    model.Schedule.Add(new ProviderAvailabilityViewModel
+                    weeklySchedule.Add(new ProviderAvailabilityViewModel
                     {
                         AvailabilityID = reader.GetInt32(
                             reader.GetOrdinal("AvailabilityID")),
@@ -108,21 +110,21 @@ namespace HomeServiceBooking.Controllers
                 }
             }
 
-            // Get this provider's leave request history
+            // 3. Load provider's leave request history
             const string leaveSql = @"
-                SELECT
-                    LeaveRequestID,
-                    ProviderID,
-                    StartDate,
-                    EndDate,
-                    Reason,
-                    Status,
-                    ManagerNote,
-                    RequestedAt,
-                    ReviewedAt
-                FROM ProviderLeaveRequest
-                WHERE ProviderID = @ProviderID
-                ORDER BY RequestedAt DESC;";
+        SELECT
+            LeaveRequestID,
+            ProviderID,
+            StartDate,
+            EndDate,
+            Reason,
+            Status,
+            ManagerNote,
+            RequestedAt,
+            ReviewedAt
+        FROM ProviderLeaveRequest
+        WHERE ProviderID = @ProviderID
+        ORDER BY RequestedAt DESC;";
 
             using (var command = new SqlCommand(
                 leaveSql, (SqlConnection)connection))
@@ -171,8 +173,89 @@ namespace HomeServiceBooking.Controllers
                 }
             }
 
+            // 4. Generate current week's Monday-Friday schedule
+            DateTime today = DateTime.Today;
+
+            DateTime monday = today.AddDays(
+                -(((int)today.DayOfWeek + 6) % 7));
+
+            model.Schedule.Clear();
+
+            for (int i = 0; i < 5; i++)
+            {
+                DateTime currentDate = monday.AddDays(i);
+
+                // Monday = 1, Tuesday = 2 ... Friday = 5
+                byte dayNumber = (byte)(i + 1);
+
+                var regularSchedule = weeklySchedule.FirstOrDefault(
+                    x => x.DayOfWeek == dayNumber);
+
+                // Check approved leave for this exact date
+                bool hasApprovedLeave = model.LeaveRequests.Any(x =>
+                    string.Equals(
+                        x.Status?.Trim(),
+                        "Approved",
+                        StringComparison.OrdinalIgnoreCase)
+                    && currentDate.Date >= x.StartDate.Date
+                    && currentDate.Date <= x.EndDate.Date);
+
+                // Check pending leave for this exact date
+                bool hasPendingLeave = model.LeaveRequests.Any(x =>
+                    string.Equals(
+                        x.Status?.Trim(),
+                        "Pending",
+                        StringComparison.OrdinalIgnoreCase)
+                    && currentDate.Date >= x.StartDate.Date
+                    && currentDate.Date <= x.EndDate.Date);
+
+                var dailySchedule = new ProviderAvailabilityViewModel
+                {
+                    ProviderID = providerId,
+                    ProviderName = model.ProviderName,
+                    DayOfWeek = dayNumber,
+
+                    StartTime = regularSchedule?.StartTime
+                        ?? new TimeSpan(7, 0, 0),
+
+                    EndTime = regularSchedule?.EndTime
+                        ?? new TimeSpan(17, 0, 0)
+                };
+
+                // Approved leave always makes the day unavailable
+                if (hasApprovedLeave)
+                {
+                    dailySchedule.AvailabilityStatus = "Unavailable";
+                    dailySchedule.IsAvailable = false;
+                }
+                // Pending leave does not block availability yet
+                else if (hasPendingLeave)
+                {
+                    dailySchedule.AvailabilityStatus = "Pending";
+
+                    dailySchedule.IsAvailable =
+                        regularSchedule != null &&
+                        regularSchedule.IsAvailable;
+                }
+                // No schedule or manager disabled this weekday
+                else if (regularSchedule == null ||
+                         !regularSchedule.IsAvailable)
+                {
+                    dailySchedule.AvailabilityStatus = "Unavailable";
+                    dailySchedule.IsAvailable = false;
+                }
+                else
+                {
+                    dailySchedule.AvailabilityStatus = "Available";
+                    dailySchedule.IsAvailable = true;
+                }
+
+                model.Schedule.Add(dailySchedule);
+            }
+
             return View(model);
         }
+
 
         // POST: MyAvailability/SubmitLeaveRequest
         [HttpPost]

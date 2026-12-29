@@ -6,6 +6,10 @@
 
     var bookingServices = Model?.ToList() ?? new List<BookingService>();
 
+    var eligibleProvidersByBooking = ViewBag.EligibleProvidersByBooking
+    as Dictionary<int, List<Provider>>
+    ?? new Dictionary<int, List<Provider>>();
+
     var eligibleProvidersByCategory = ViewBag.EligibleProvidersByCategory
         as Dictionary<int, List<Provider>>
         ?? new Dictionary<int, List<Provider>>();
@@ -791,9 +795,10 @@
                                     var isAssigned = assignments.Any();
                                     var categoryId = item.Service?.CategoryID ?? -1;
                                     var categoryName = item.Service?.Category?.CategoryName ?? "Uncategorized";
-                                    var eligibleProviders = eligibleProvidersByCategory.TryGetValue(categoryId, out var categoryList)
-                                    ? categoryList
-                                    : new List<Provider>();
+                                    var eligibleProviders = eligibleProvidersByBooking.TryGetValue(
+                                        item.BookingServiceID, out var bookingProviderList)
+                                        ? bookingProviderList
+                                        : new List<Provider>();
                                     var assignedProviderIds = assignments.Select(a => a.ProviderID).ToHashSet();
 
                                     var bookingID = item.Booking?.BookingID ?? 0;
@@ -926,7 +931,7 @@
                                                 else
                                                 {
                                                     <div class="provider-empty">
-                                                        No available provider has this category skill.
+                                                        No available provider matches this booking's date, time, and category.
                                                     </div>
                                                 }
 

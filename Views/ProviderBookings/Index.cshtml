@@ -46,6 +46,7 @@
             <div class="job-card"
                  data-status="@status"
                  data-date="@job.ScheduledDate.ToString("yyyy-MM-dd")"
+                 data-time="@job.ScheduledTime.ToString(@"hh\:mm\:ss")"
                  data-search="@($"{job.BookingID} {job.ServiceName} {job.CustomerName}".ToLower())">
 
                 <div class="service-image">
@@ -568,7 +569,8 @@
         const searchInput = document.getElementById("searchInput");
         const dateFilter = document.getElementById("dateFilter");
         const tabs = document.querySelectorAll(".status-tab");
-        const cards = document.querySelectorAll(".job-card");
+        const cards = Array.from(document.querySelectorAll(".job-card"));
+        const jobsList = document.getElementById("jobsList");
         const noJobsMessage = document.getElementById("noJobsMessage");
 
         let selectedStatus = "all";
@@ -595,6 +597,17 @@
                 card.style.display = show ? "flex" : "none";
 
                 if (show) visibleCount++;
+
+                // Sort all jobs: newest scheduled date/time first
+                cards.sort((a, b) => {
+                    const dateTimeA = a.dataset.date + " " + a.dataset.time;
+                    const dateTimeB = b.dataset.date + " " + b.dataset.time;
+
+                    return dateTimeB.localeCompare(dateTimeA);
+                });
+
+                // Reorder cards without changing their filters
+                cards.forEach(card => jobsList.appendChild(card));
             });
 
             noJobsMessage.style.display =

@@ -26,5 +26,14 @@ namespace HomeServiceBooking.Models
 
         public int AssignedJobs { get; set; }
         public List<DateTime> ApprovedLeaveDates { get; set; } = new();
+        public DateTime SelectedDate { get; set; }
+
+        public int RemainingAvailableHours { get; set; }
+
+        public int TotalWorkingSlots { get; set; }
+
+        public bool IsOnApprovedLeave { get; set; }
+        public string AvailabilityReason { get; set; } = string.Empty;
     }
+
 }
